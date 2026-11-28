@@ -4,6 +4,7 @@ local re = vim.regex("\\<copilot\\>")
 ---@type sidekick.cli.Config
 return {
   cmd = { "copilot", "--banner" },
+  native_scroll = true,
   capabilities = {
     resume = true,
     fork = false,

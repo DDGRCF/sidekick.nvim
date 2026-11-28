@@ -14,6 +14,7 @@ return {
     install = "See [installation](https://github.com/charmbracelet/crush)",
   },
   is_proc = "\\<crush\\>",
+  native_scroll = true,
   keys = {
     prompt = { "<a-p>", "prompt" },
   },
