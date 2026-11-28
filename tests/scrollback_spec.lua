@@ -215,11 +215,12 @@ describe("cli scrollback", function()
     assert.is_false(enabled)
   end)
 
-  it("keeps codex out of the alternate screen while grok scrolls natively", function()
-    assert.is_true(vim.tbl_contains(Config.get_tool("codex").config.cmd, "--no-alt-screen"))
-    local grok = Config.get_tool("grok")
-    assert.is_false(vim.tbl_contains(grok.config.cmd, "--no-alt-screen"))
-    assert.is_true(grok.config.native_scroll)
+  it("runs codex and grok in fullscreen with native scrolling", function()
+    for _, name in ipairs({ "codex", "grok" }) do
+      local tool = Config.get_tool(name)
+      assert.is_false(vim.tbl_contains(tool.config.cmd, "--no-alt-screen"))
+      assert.is_true(tool.config.native_scroll)
+    end
   end)
 
   it("bounds terminal dump and provides async dump", function()

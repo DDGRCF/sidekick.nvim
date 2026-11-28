@@ -47,7 +47,7 @@ describe("cli remote launch helper", function()
     assert.are.equal("codex 59bb842411d a947bb91", out.sid)
     assert.are.equal(repo_root, out.cwd)
     assert.are.equal("a947bb91", out.instance_id)
-    assert.are.same({ "codex", "--no-alt-screen" }, out.cmd)
+    assert.are.same({ "codex" }, out.cmd)
     assert.is_false(out.mux_focus)
     assert.are.same({}, out.env)
 
@@ -75,7 +75,7 @@ describe("cli remote launch helper", function()
     local codex_res = run_remote({ "codex", repo_root, "--resume", "conv-123", "--instance", "deadbeef" })
     assert.are.equal(0, codex_res.code, codex_res.stderr)
     local codex_out = vim.json.decode(vim.trim(codex_res.stdout))
-    assert.are.same({ "codex", "--no-alt-screen", "resume", "conv-123" }, codex_out.cmd)
+    assert.are.same({ "codex", "resume", "conv-123" }, codex_out.cmd)
 
     local pi_res =
       run_remote({ "pi", repo_root, "--resume", "019fe6a3-e835-7772-8959-fd1213bf1392", "--instance", "cafebabe" })

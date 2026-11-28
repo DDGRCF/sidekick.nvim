@@ -2,9 +2,12 @@ local Status = require("sidekick.cli.status")
 
 ---@type sidekick.cli.Config
 return {
-  -- Keep the TUI inline so output stays in the terminal buffer and Neovim
-  -- scrolling/resume work instead of the alternate screen owning the viewport.
-  cmd = { "codex", "--no-alt-screen" },
+  -- Codex defaults to fullscreen mode: the composer stays pinned to the
+  -- bottom of the panel and popups open right above it — the forced inline
+  -- mode floated the dock at the top of the grid (measured on 0.172: input at
+  -- row 10 of 32). Session capture is process-file-scan based, so the
+  -- alternate screen breaks neither resume nor fork verification.
+  cmd = { "codex" },
   capabilities = {
     resume = true,
     fork = true,
@@ -16,6 +19,7 @@ return {
     install = "See [OpenAI docs](https://github.com/openai/codex)",
   },
   is_proc = "\\<codex\\>",
+  native_scroll = true,
   -- Codex prints the interrupt shortcut next to the elapsed timer while a
   -- turn runs. There is no stable idle footer, so `done` still comes from the
   -- generic quiet-output fallback.

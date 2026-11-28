@@ -4,9 +4,9 @@ local Panel = require("sidekick.cli.panel")
 local Session = require("sidekick.cli.session")
 local Util = require("sidekick.util")
 
--- `pi` and `grok` run in their native fullscreen mode and own the whole grid.
--- `codex` and `claude` stay inline but position their dock at the bottom of the
--- pty grid with cursor addressing, so neither floats. `agy` is the remaining
+-- `pi`, `codex` and `grok` run in their native fullscreen mode and own the
+-- whole grid. `claude` stays inline but positions its dock at the bottom of the
+-- pty grid with cursor addressing, so it does not float. `agy` is the remaining
 -- inline CLI whose dock follows the transcript: a short session leaves it above
 -- the window bottom, and that is the CLI's own layout — a pty resize cannot
 -- move it (measured on agy: row 18 of 40 before a resize, row 16 after

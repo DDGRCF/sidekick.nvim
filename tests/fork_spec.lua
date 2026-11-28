@@ -178,7 +178,7 @@ describe("cli conversation fork", function()
       return "child-conversation"
     end
     for _, case in ipairs({
-      { name = "codex", expected = { "codex", "--no-alt-screen", "fork", "conversation-42" } },
+      { name = "codex", expected = { "codex", "fork", "conversation-42" } },
       {
         name = "claude",
         expected = {
