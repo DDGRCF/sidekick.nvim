@@ -130,7 +130,10 @@ describe("cli sessions", function()
     assert.are.equal("claude", session.conversation.provider)
     assert.is_true(session.conversation.resumable)
     assert.is_true(Managed.valid_id(session.conversation.id))
-    assert.are.same({ "claude", "--session-id", session.conversation.id }, session.tool.cmd)
+    assert.are.same(
+      { "claude", "--settings", '{"tui":"fullscreen"}', "--session-id", session.conversation.id },
+      session.tool.cmd
+    )
 
     session:close()
   end)

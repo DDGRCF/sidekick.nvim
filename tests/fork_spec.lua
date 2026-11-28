@@ -183,6 +183,8 @@ describe("cli conversation fork", function()
         name = "claude",
         expected = {
           "claude",
+          "--settings",
+          '{"tui":"fullscreen"}',
           "--resume",
           "conversation-42",
           "--fork-session",

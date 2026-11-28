@@ -98,10 +98,13 @@ end
 
 ---@type sidekick.cli.Config
 return {
-  cmd = { "claude" },
-  -- Keep the transcript in the terminal buffer instead of the alternate
-  -- screen, so it shares Neovim's scrolling and survives a resize.
-  env = { CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = "1" },
+  -- Fullscreen mode pins the input dock to the panel bottom; the forced
+  -- inline rendering floated it right below the welcome banner (measured on
+  -- 2.1.332: input at row 7 of 32). Session capture is `--session-id`
+  -- command-line based, so the alternate screen breaks neither resume nor
+  -- fork verification. `--settings` keeps the choice self-contained instead
+  -- of relying on the user's global settings.json.
+  cmd = { "claude", "--settings", '{"tui":"fullscreen"}' },
   capabilities = {
     resume = true,
     fork = true,
@@ -113,6 +116,7 @@ return {
     install = "See [Claude Code docs](https://code.claude.com/docs/en/overview#get-started)",
   },
   is_proc = "\\<claude\\>",
+  native_scroll = true,
   -- Verified against claude 2.1.296: the footer reads
   -- `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents`
   -- while a turn runs and drops the interrupt hint once it hands control back.
