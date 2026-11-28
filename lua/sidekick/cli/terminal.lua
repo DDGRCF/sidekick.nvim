@@ -4,11 +4,13 @@ local Panel = require("sidekick.cli.panel")
 local Session = require("sidekick.cli.session")
 local Util = require("sidekick.util")
 
--- `pi`, `codex`, `grok` and `claude` run in fullscreen mode and own the whole
--- grid. `agy` is the remaining inline CLI whose dock follows the transcript: a short session leaves it above
--- the window bottom, and that is the CLI's own layout — a pty resize cannot
--- move it (measured on agy: row 18 of 40 before a resize, row 16 after
--- 40→39→40), and `virt_lines_above` does not render in a terminal buffer.
+-- Every bundled CLI now runs in fullscreen mode and owns the whole grid. The
+-- notes below document the inline-rendering problems that originally motivated
+-- the switch: inline CLIs drew the input dock right below the transcript, so a
+-- short session left it floating above the window bottom, and that layout was
+-- the CLI's own — a pty resize could not move it (measured on agy: row 18 of
+-- 40 before a resize, row 16 after 40→39→40), and `virt_lines_above` does not
+-- render in a terminal buffer.
 --
 -- What *is* fixable is the off-by-one this used to add on top: the panel draws a
 -- `winbar` in one of the window's grid rows, and `nvim_win_get_height` counts it

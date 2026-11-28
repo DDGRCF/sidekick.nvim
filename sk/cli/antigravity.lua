@@ -2,7 +2,13 @@ local Status = require("sidekick.cli.status")
 
 ---@type sidekick.cli.Config
 return {
-  cmd = { "agy" },
+  -- Fullscreen mode pins the prompt bar to the panel bottom and is
+  -- flicker-free, while agy's inline renderer floats the dock below the
+  -- transcript and may flicker or truncate (its own `/config` wording).
+  -- Session capture is process-file-scan based, so the alternate screen
+  -- breaks neither resume nor fork verification. `--settings` keeps the
+  -- choice self-contained instead of relying on the user's settings.json.
+  cmd = { "agy", "--settings", '{"altScreenMode":"always"}' },
   capabilities = {
     resume = true,
     fork = true,
@@ -14,6 +20,7 @@ return {
     install = "curl -fsSL https://antigravity.google/cli/install.sh | bash",
   },
   is_proc = "\\<agy\\>",
+  native_scroll = true,
   url = "https://antigravity.google/download#antigravity-cli",
   resume = require("sidekick.cli.provider_sessions").adapter("antigravity", { "--conversation" }),
   fork = {
