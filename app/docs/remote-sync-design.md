@@ -335,3 +335,50 @@ live 增量（以 canonical last seq 为 seq 起点）；`GetMessages` 按 floor
 | `nvim -l` launch 助手 | tool `cmd`/`env`/`mux_focus` 可被用户配置覆盖，Go 不复制 |
 | v1 Screen 全量快照 | 增量 diff 复杂收益小；后续再优化 |
 | agy 结构化支持 | 已基于 `conversation_summaries.db` + `brain/<uuid>/.system_generated/logs/transcript.jsonl` 完成结构化解析 |
+
+## 9. 重复会话事故与所有权根治（2025-11-29 夜）
+
+### 9.1 事故现场
+
+2025-11-29 22:20 用户机器重启后，同一 devin conversation（59bb842411d…）被重复打开：
+tmux 单会话内挤了 4 个 devin 进程 + zsh 里 1 个；手机端订阅了同一 conversation 的
+两个不同 mux 封装。症状：chat 输入无反应（注入到了用户没在看的实例）、两端反馈慢、
+重复对话多轮修不好。
+
+### 9.2 根因
+
+此前多轮修复覆盖的是 RPC 路径 ownership/attach_existing 与 nvim 单进程 `_opening` 锁，
+但 `_opening` 锁是单进程的（多个 nvim 实例互不知情），**mux 入口（nvim 终端内打开会话）
+完全没有跨进程防护**。重启杀掉 zellij 后重开会话时所有防重复机制失效。
+
+### 9.3 根治四步
+
+1. **mux 入口跨进程文件锁**：nvim 打开会话时按 conversation id 抢 flock
+   （state dir 锁文件），抢不到则 attach 已有实例而非新开。
+2. **bridge 聚合去重 + 输入路由校正**：同一 conversation 多个 mux 封装只暴露属主那个，
+   输入固定路由属主。
+3. **实时性链路实测调优**：干净单实例环境下逐段测量 终端输出→capture→draft 推送→手机渲染。
+   架构已设计：mux 终端输出 120ms 节流捕获（`DefaultScreenIdleMs`），从终端 delta 提取
+   文本流作 StreamingDraft 推手机；需同时订阅 STREAM_SCREEN+STREAM_MESSAGES。
+   嫌疑点：devin TUI 全屏重绘式渲染导致 delta 提取脏/无效、订阅流组合缺失。
+4. **devin SQLite history watch 延迟排查**（WAL flush 时机嫌疑）。
+
+### 9.4 实施记录
+
+**已完成（待部署验证）**：
+1. **跨进程 writer flock**（nvim 侧）：`lua/sidekick/cli/writer_lock.lua` — resume 命令在
+   `Resume.command` 统一漏斗被 `flock -n <lock> <cmd>` 包装，锁随 agent 进程生命周期；
+   `Resume.preflight` 检查锁状态返回 active_writer/writer_unknown。lock 路径
+   `<statedir>/writer-locks/<provider>-<sha256hex(convid)>.lock`。
+   Go 镜像 `internal/writerlock`（syscall flock 探测，路径方案字节级一致，已实测）。
+2. **bridge 去重+路由**：`dedupeConversationSessions`（RPC>attachedLocally>lastActivity），
+   `resolveInputTarget` 在 Input/Keys 重路由到属主；startSession attachExisting 时锁 active 早失败。
+3. **devin watch 75x 优化**：递归 CTE 链遍历（262行/2MB/2.6ms vs 4594行/53MB/200ms）+
+   廉价 probe 变化检测；修复 probe 基线竞态。
+4. **mux 打字机 draft**：`prose_tail.go` devin 屏幕正文提取（❭ echo 锚点+页脚切除+◆工具行过滤），
+   streamScreen 喂入 ls.onAgentDraft，活动期守卫（无 Thinking 状态行不产出）。
+
+**实证数据**：devin 终端=滚动区+固定页脚（非全屏重绘）；SQLite 只写完整段落（949字符单条）；
+loadDevinChain 200ms/轮的 CPU 灾难；devin acp 结构化模式存在（RPC 路径天然流式）。
+
+**待完成**：端到端真实验证（受控 probe 会话）、bridge 部署、APK、推送。

@@ -135,15 +135,22 @@ function M.command(tool, saved)
   then
     return nil, "unsupported"
   end
+  local function exact(cmd)
+    if type(cmd) ~= "table" then
+      return nil, "unsupported"
+    end
+    -- Every spawn path funnels through here, so the cross-process writer lock
+    -- is enforced uniformly for nvim opens, workspace restores and the
+    -- headless remote.lua launcher alike.
+    return require("sidekick.cli.writer_lock").wrap(cmd, conversation.provider or tool.name, conversation.id), "exact"
+  end
   local adapter = tool.config.resume
   if type(adapter) == "function" then
-    local cmd = call(adapter, tool, conversation, saved)
-    return type(cmd) == "table" and cmd or nil, type(cmd) == "table" and "exact" or "unsupported"
+    return exact(call(adapter, tool, conversation, saved))
   end
   if type(adapter) == "table" and not vim.islist(adapter) then
     if type(adapter.command) == "function" then
-      local cmd = call(adapter.command, tool, conversation, saved)
-      return type(cmd) == "table" and cmd or nil, type(cmd) == "table" and "exact" or "unsupported"
+      return exact(call(adapter.command, tool, conversation, saved))
     end
     adapter = adapter.args
   end
@@ -156,7 +163,7 @@ function M.command(tool, saved)
   local cmd = vim.deepcopy(tool.cmd)
   vim.list_extend(cmd, args)
   cmd[#cmd + 1] = conversation.id
-  return cmd, "exact"
+  return exact(cmd)
 end
 
 ---@param tool sidekick.cli.Tool
@@ -175,6 +182,15 @@ end
 ---@param saved sidekick.cli.WorkspaceAgent
 ---@return boolean,string?
 function M.preflight(tool, saved)
+  -- The cross-process writer lock is provider-independent: any sidekick-spawned
+  -- writer — in any nvim instance or mux pane — holds it for the agent's whole
+  -- lifetime, so it is the strongest duplicate-resume signal available here.
+  local status = require("sidekick.cli.writer_lock").conversation_status(saved.conversation, tool.name)
+  if status == "active" then
+    return false, "active_writer"
+  elseif status == "unknown" then
+    return false, "writer_unknown"
+  end
   local adapter = tool.config.resume
   if type(adapter) == "table" and not vim.islist(adapter) and type(adapter.preflight) == "function" then
     local ok, reason = call(adapter.preflight, tool, saved.conversation, saved)

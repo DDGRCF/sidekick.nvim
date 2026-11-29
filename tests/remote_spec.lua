@@ -76,12 +76,18 @@ describe("cli remote launch helper", function()
     local codex_res = run_remote({ "codex", repo_root, "--resume", "conv-123", "--instance", "deadbeef" })
     assert.are.equal(0, codex_res.code, codex_res.stderr)
     local codex_out = vim.json.decode(vim.trim(codex_res.stdout))
+    if codex_out.cmd[1] == "flock" then
+      codex_out.cmd = vim.list_slice(codex_out.cmd, 4) -- strip the writer-lock wrap
+    end
     assert.are.same({ "codex", "resume", "conv-123" }, codex_out.cmd)
 
     local pi_res =
       run_remote({ "pi", repo_root, "--resume", "019fe6a3-e835-7772-8959-fd1213bf1392", "--instance", "cafebabe" })
     assert.are.equal(0, pi_res.code, pi_res.stderr)
     local pi_out = vim.json.decode(vim.trim(pi_res.stdout))
+    if pi_out.cmd[1] == "flock" then
+      pi_out.cmd = vim.list_slice(pi_out.cmd, 4) -- strip the writer-lock wrap
+    end
     assert.are.equal("pi", pi_out.cmd[1])
     assert.is_string(pi_out.env.SIDEKICK_PI_SESSION_FILE)
     assert.are.equal("--session", pi_out.cmd[#pi_out.cmd - 1])

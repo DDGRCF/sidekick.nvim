@@ -47,7 +47,9 @@ describe("cli devin provider", function()
       { name = "devin", cmd = config.cmd, config = config },
       { conversation = { id = "newer-session", provider = "devin", resumable = true } }
     )
-    assert.are.same({ "devin", "--resume", "newer-session" }, cmd)
+    -- exact commands are flock-wrapped; the agent argv starts after the lock prefix
+    assert.are.same({ "devin", "--resume", "newer-session" }, vim.list_slice(cmd, 4))
+    assert.are.equal("flock", cmd[1])
   end)
 
   it("never shells out for a cached capture", function()

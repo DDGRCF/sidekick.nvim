@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- CLI: cross-process single-writer ownership for conversation resumes — exact resume commands are wrapped in `flock -n <state>/writer-locks/<provider>-<sha256>.lock` so duplicate resumes across nvim instances, workspace restores and headless bridge launches fail fast instead of forking the transcript, and `Resume.preflight` reports `active_writer`/`writer_unknown` from the kernel lock state (mirrored byte-for-byte by the Go bridge `internal/writerlock`).
 - CLI: live-refresh open scrollback snapshots with new agent output (async mux/nvim re-dump every 400ms), preserving the reading position unless already following the bottom.
 
 * **cli:** add a native agent-event watcher (`sidekick.cli.native_events`) — incrementally watch and parse bridge-written hook JSONL, map Claude-compatible, Pi/OMP sideband, and grok `turn_*`/`permission_*` lifecycle events into activity states, dispatch them live to matching terminals (including mux parent conversations), and give them precedence over footer markers; submitting input invalidates pre-submit hook state so a stale `Stop` cannot race a new turn, native sessions bypass the quiet-output fallback, and terminal process exit still wins over sticky hook state

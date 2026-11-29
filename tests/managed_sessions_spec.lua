@@ -31,6 +31,9 @@ describe("managed CLI conversations", function()
       })
       local wanted = vim.deepcopy(expected)
       wanted[#wanted + 1] = id
+      if cmd[1] == "flock" then
+        cmd = vim.list_slice(cmd, 4) -- strip the cross-process writer-lock wrap
+      end
       assert.are.same(wanted, cmd)
       assert.are.equal("exact", mode)
     end
@@ -78,6 +81,9 @@ describe("managed CLI conversations", function()
     })
 
     assert.are.equal("exact", mode)
+    if cmd[1] == "flock" then
+      cmd = vim.list_slice(cmd, 4) -- strip the cross-process writer-lock wrap
+    end
     assert.are.equal("omp", cmd[1])
     assert.are.equal("--extension", cmd[2])
     assert.are.equal("--sidekick-session-file", cmd[4])

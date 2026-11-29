@@ -1,6 +1,16 @@
 ---@module 'luassert'
 
 local Resume = require("sidekick.cli.resume")
+local WriterLock = require("sidekick.cli.writer_lock")
+
+--- Exact resume commands are flock-wrapped for cross-process writer ownership.
+--- Strip the wrap for shape assertions; the wrap itself is tested directly.
+local function unwrap(cmd)
+  if type(cmd) == "table" and cmd[1] == "flock" then
+    return vim.list_slice(cmd, 4)
+  end
+  return cmd
+end
 
 describe("cli conversation resume", function()
   local function tool(config)
@@ -16,7 +26,7 @@ describe("cli conversation resume", function()
       conversation = { id = "conversation-42", provider = "agent", resumable = true },
     })
 
-    assert.are.same({ "agent", "--ui", "resume", "conversation-42" }, cmd)
+    assert.are.same({ "agent", "--ui", "resume", "conversation-42" }, unwrap(cmd))
     assert.are.equal("exact", mode)
   end)
 
@@ -66,7 +76,7 @@ describe("cli conversation resume", function()
       }
     )
 
-    assert.are.same({ "custom", "abc", "/tmp/project" }, cmd)
+    assert.are.same({ "custom", "abc", "/tmp/project" }, unwrap(cmd))
     assert.are.equal("exact", mode)
   end)
 
@@ -93,7 +103,7 @@ describe("cli conversation resume", function()
 
       local expected = vim.deepcopy(config.cmd)
       vim.list_extend(expected, { unpack(case.args), case.id })
-      assert.are.same(expected, cmd)
+      assert.are.same(expected, unwrap(cmd))
       assert.are.equal("exact", mode)
     end
   end)
@@ -161,5 +171,70 @@ describe("cli conversation resume", function()
     }, { require_current = true })
 
     assert.are.equal("managed", current.id)
+  end)
+
+  it("wraps exact commands with the cross-process writer flock", function()
+    if not WriterLock.available() then
+      return -- flock binary unavailable; nothing to assert on this platform
+    end
+    local cmd, mode = Resume.command(tool({ resume = { "resume" } }), {
+      conversation = { id = "conversation-42", provider = "agent", resumable = true },
+    })
+    assert.are.equal("exact", mode)
+    assert.are.equal("flock", cmd[1])
+    assert.are.equal("-n", cmd[2])
+    assert.are.equal(WriterLock.path("agent", "conversation-42"), cmd[3])
+    assert.are.same({ "agent", "--ui", "resume", "conversation-42" }, vim.list_slice(cmd, 4))
+  end)
+
+  it("writer lock status tracks a flock held by another process", function()
+    if not WriterLock.available() then
+      return -- flock binary unavailable; nothing to assert on this platform
+    end
+    local conv = { id = "conv-lock-test", provider = "agent", resumable = true }
+    assert.are.equal("free", WriterLock.conversation_status(conv, "agent"))
+    local path = WriterLock.path("agent", "conv-lock-test")
+    vim.fn.mkdir(vim.fs.dirname(path), "p")
+    -- Hold the lock in a child process exactly like a wrapped agent would.
+    local proc = vim.system({ "flock", "-n", path, "sleep", "10" })
+    local deadline = vim.uv.now() + 2000
+    local seen = "free"
+    while vim.uv.now() < deadline do
+      seen = WriterLock.conversation_status(conv, "agent")
+      if seen == "active" then
+        break
+      end
+      vim.wait(20)
+    end
+    if proc and proc.pid then
+      pcall(vim.uv.kill, proc.pid, 15)
+    end
+    os.remove(path)
+    assert.are.equal("active", seen)
+  end)
+
+  it("preflight blocks a resume whose writer lock is held", function()
+    if not WriterLock.available() then
+      return -- flock binary unavailable; nothing to assert on this platform
+    end
+    local conv = { id = "conv-preflight-test", provider = "agent", resumable = true }
+    local path = WriterLock.path("agent", conv.id)
+    vim.fn.mkdir(vim.fs.dirname(path), "p")
+    local proc = vim.system({ "flock", "-n", path, "sleep", "10" })
+    local ready, reason
+    local deadline = vim.uv.now() + 2000
+    while vim.uv.now() < deadline do
+      if WriterLock.conversation_status(conv, "agent") == "active" then
+        break
+      end
+      vim.wait(20)
+    end
+    ready, reason = Resume.preflight(tool({}), { conversation = conv })
+    if proc and proc.pid then
+      pcall(vim.uv.kill, proc.pid, 15)
+    end
+    os.remove(path)
+    assert.is_false(ready)
+    assert.are.equal("active_writer", reason)
   end)
 end)
