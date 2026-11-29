@@ -84,4 +84,156 @@ describe("cli remote_bridge", function()
     assert.is_false(unknown_res.ok)
     assert.is_truthy(unknown_res.error:find("unknown tool", 1, true))
   end)
+
+  describe("open_conversation live-writer guard", function()
+    local Session = require("sidekick.cli.session")
+    local State = require("sidekick.cli.state")
+    local Resume = require("sidekick.cli.resume")
+    local Util = require("sidekick.util")
+
+    local orig = {}
+    local calls
+
+    before_each(function()
+      calls = { attach = {}, new = 0, errors = {} }
+      orig.schedule = vim.schedule
+      orig.sessions = Session.sessions
+      orig.capture = Resume.capture
+      orig.preflight = Resume.preflight
+      orig.command = Resume.command
+      orig.env = Resume.env
+      orig.get_state = State.get_state
+      orig.attach = State.attach
+      orig.new = Session.new
+      orig.error = Util.error
+      orig.attached = Session._attached
+
+      vim.schedule = function(cb)
+        cb()
+      end
+      Session._attached = {}
+      Session.sessions = function()
+        return {}
+      end
+      Resume.capture = function()
+        return nil
+      end
+      Resume.preflight = function()
+        return false
+      end
+      Resume.command = function()
+        return { "codex", "resume", "x" }, "exact"
+      end
+      Resume.env = function()
+        return nil
+      end
+      State.get_state = function(s)
+        return { session = s }
+      end
+      State.attach = function(state)
+        calls.attach[#calls.attach + 1] = state.session
+        return state
+      end
+      Session.new = function()
+        calls.new = calls.new + 1
+        return { id = "new-session" }
+      end
+      Util.error = function(msg)
+        calls.errors[#calls.errors + 1] = msg
+      end
+    end)
+
+    after_each(function()
+      vim.schedule = orig.schedule
+      Session.sessions = orig.sessions
+      Resume.capture = orig.capture
+      Resume.preflight = orig.preflight
+      Resume.command = orig.command
+      Resume.env = orig.env
+      State.get_state = orig.get_state
+      State.attach = orig.attach
+      Session.new = orig.new
+      Util.error = orig.error
+      Session._attached = orig.attached
+    end)
+
+    it("attaches a live mux session with matching conversation instead of spawning", function()
+      local mux_sess = { id = "tmux 1", tool = { name = "codex" }, conversation = { id = "conv-1" } }
+      Session.sessions = function()
+        return { mux_sess }
+      end
+      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.are.equal(1, #calls.attach)
+      assert.are.equal(mux_sess, calls.attach[1])
+      assert.are.equal(0, calls.new)
+      assert.are.equal(0, #calls.errors)
+    end)
+
+    it("captures the conversation from a live mux process when metadata is missing", function()
+      local mux_sess = { id = "tmux 1", tool = { name = "codex" } }
+      Session.sessions = function()
+        return { mux_sess }
+      end
+      Resume.capture = function()
+        return { id = "conv-1" }
+      end
+      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.are.equal(1, #calls.attach)
+      assert.are.equal(mux_sess, calls.attach[1])
+      assert.are.equal(0, calls.new)
+    end)
+
+    it("spawns a resume when no live process matches the conversation", function()
+      local mux_sess = { id = "tmux 1", tool = { name = "codex" }, conversation = { id = "conv-2" } }
+      Session.sessions = function()
+        return { mux_sess }
+      end
+      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.are.equal(1, calls.new)
+      assert.are.equal(1, #calls.attach)
+      assert.are.equal("new-session", calls.attach[1].id)
+    end)
+
+    it("skips mux sessions that are already attached", function()
+      local mux_sess = { id = "tmux 1", tool = { name = "codex" } }
+      Session._attached = { ["tmux 1"] = mux_sess }
+      Session.sessions = function()
+        return { mux_sess }
+      end
+      Resume.capture = function()
+        return { id = "conv-1" }
+      end
+      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.are.equal(1, calls.new)
+    end)
+
+    it("blocks the duplicate spawn when the provider reports an active writer", function()
+      Resume.preflight = function()
+        return false, "active_writer"
+      end
+      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.are.equal(0, calls.new)
+      assert.are.equal(0, #calls.attach)
+      assert.are.equal(1, #calls.errors)
+      assert.is_truthy(calls.errors[1]:find("active conversation writer", 1, true))
+    end)
+
+    it("blocks the duplicate spawn when the writer state is unknown", function()
+      Resume.preflight = function()
+        return false, "writer_unknown"
+      end
+      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.are.equal(0, calls.new)
+      assert.are.equal(1, #calls.errors)
+    end)
+
+    it("spawns when preflight fails for non-blocked reasons", function()
+      Resume.preflight = function()
+        return false, nil
+      end
+      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.are.equal(1, calls.new)
+      assert.are.equal(0, #calls.errors)
+    end)
+  end)
 end)

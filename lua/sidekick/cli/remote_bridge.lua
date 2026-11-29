@@ -249,8 +249,45 @@ function M.open_conversation(opts)
           return
         end
       end
+      -- A tmux/zellij pane can keep the provider process alive without an
+      -- attached terminal. Attach it instead of spawning a second `resume`
+      -- for the same conversation, which would conflict with the live
+      -- writer or fork the transcript.
+      for _, s in ipairs(Session.sessions()) do
+        if s.tool and s.tool.name == tool.name and not Session._attached[s.id] then
+          local scid = s.conversation and s.conversation.id
+          if scid ~= conv_id then
+            local live = Resume.capture(s)
+            scid = live and live.id or nil
+          end
+          if scid == conv_id then
+            State.attach(State.get_state(s), { show = true, focus = true, cwd = cwd })
+            return
+          end
+        end
+      end
       local conv = { id = conv_id, provider = tool.name, resumable = true }
       local saved = { tool = tool.name, cwd = cwd, conversation = conv }
+      -- Provider-owned writer state (e.g. codex thread-writer locks) covers
+      -- live writers outside mux panes, like a CLI started manually in
+      -- another terminal.
+      local pre_ok, pre_reason = Resume.preflight(tool, saved)
+      if not pre_ok and (pre_reason == "active_writer" or pre_reason == "writer_unknown") then
+        if pre_reason == "active_writer" then
+          Util.error(
+            ("CLI tool `%s` already has an active conversation writer; not starting a duplicate resume"):format(
+              tool.name
+            )
+          )
+        else
+          Util.error(
+            ("CLI tool `%s` writer state could not be confirmed (flock is unavailable or failed); not starting a duplicate resume"):format(
+              tool.name
+            )
+          )
+        end
+        return
+      end
       local cmd, res_mode = Resume.command(tool, saved)
       local env = Resume.env(tool, saved)
       local effective_tool = tool
