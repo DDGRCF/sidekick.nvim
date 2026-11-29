@@ -22,6 +22,26 @@ function siblingControlPath(suffix: string): string | undefined {
   return sessionFile + suffix;
 }
 
+const PI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+function supportedThinkingLevels(model: any): string[] {
+  if (!model?.reasoning) return ["off"];
+  return PI_THINKING_LEVELS.filter((level) => {
+    const mapped = model?.thinkingLevelMap?.[level];
+    if (mapped === null) return false;
+    if ((level === "xhigh" || level === "max") && mapped === undefined) return false;
+    return true;
+  });
+}
+
+function modelSlug(model: any): string {
+  const id = String(model?.id || "");
+  const provider = String(model?.provider || "");
+  if (!id) return "";
+  if (!provider || id.startsWith(`${provider}/`)) return id;
+  return `${provider}/${id}`;
+}
+
 function appendEvent(record: Record<string, unknown>): void {
   const path = eventsFilePath();
   if (!path) return;
@@ -38,8 +58,14 @@ export default function (pi: any) {
   let cmdOffset = 0;
 
   const resolveModel = (msg?: any, ctx?: any): string => {
-    const m = msg?.model || ctx?.model?.id || activeModel || "";
-    if (typeof m === "string" && m) activeModel = m;
+    let m = msg?.model;
+    if (m && typeof m === "object") m = modelSlug(m);
+    if (typeof m === "string" && m) {
+      if (!m.includes("/") && ctx?.model?.id === m) m = modelSlug(ctx.model);
+      activeModel = m;
+    } else if (ctx?.model) {
+      activeModel = modelSlug(ctx.model);
+    }
     return activeModel;
   };
 
@@ -49,14 +75,20 @@ export default function (pi: any) {
     try {
       mkdirSync(dirname(statePath), { recursive: true });
       const models = (ctx?.modelRegistry?.getAvailable?.() ?? []).map((m: any) => ({
-        id: m?.provider && !String(m?.id || "").startsWith(`${m.provider}/`) ? `${m.provider}/${m.id}` : String(m?.id || ""),
+        id: modelSlug(m),
         provider: String(m?.provider || ""),
         name: String(m?.name || m?.id || ""),
         reasoning: Boolean(m?.reasoning),
+        thinkingLevels: supportedThinkingLevels(m),
       }));
+      const currentThinking = typeof pi.getThinkingLevel === "function" ? pi.getThinkingLevel() : "";
+      const activeCtxModel = ctx?.model;
+      const fallbackLevels = ["off", "minimal", "low", "medium", "high"];
+      const activeLevels = activeCtxModel ? supportedThinkingLevels(activeCtxModel) : [...fallbackLevels];
       const snap = {
         model: resolveModel(undefined, ctx),
-        thinkingLevel: typeof pi.getThinkingLevel === "function" ? pi.getThinkingLevel() : "",
+        thinkingLevel: currentThinking,
+        availableThinkingLevels: activeLevels,
         availableModels: models,
       };
       writeFileSync(statePath, JSON.stringify(snap), "utf8");

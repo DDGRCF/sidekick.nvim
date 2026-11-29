@@ -55,6 +55,9 @@ local defaults = {
       -- With no tool-specific status adapter, output becoming quiet after this
       -- delay marks a working agent as done.
       quiet_ms = 2000,
+      -- Install Sidekick bridge hooks into supported agent CLI configuration files.
+      -- Set to false to manage hooks manually.
+      native_hooks = true,
       -- Notify when a background agent enters one of these states.
       -- Set to `false` to disable all agent status notifications.
       notify = {
@@ -377,6 +380,9 @@ function M.setup(opts)
 
     M.validate("cli.win.layout", { "float", "left", "bottom", "top", "right" })
     M.validate("cli.status.quiet_ms", "number")
+    if M.cli.status.native_hooks then
+      require("sidekick.cli.native_hooks").setup()
+    end
     if M.cli.status.notify ~= false and M.validate("cli.status.notify", "table") then
       M.validate("cli.status.notify.waiting", "boolean")
       M.validate("cli.status.notify.error", "boolean")

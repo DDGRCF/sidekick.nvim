@@ -2,7 +2,7 @@
 # sidekick-event-bridge — receive Claude-Code-compatible hook JSON on stdin
 # and append it to a per-session events file watched by sidekick.nvim.
 #
-# Usage in hooks.json / statusLine configs:
+# Usage in hooks.json / settings hook configs:
 #   { "type": "command", "command": "/path/to/sidekick-event-bridge <tool>" }
 #
 # The events file layout matches vim.fn.stdpath("state")/sidekick/events:
@@ -12,10 +12,12 @@ tool="${1:-unknown}"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/nvim/sidekick/events"
 mkdir -p "$state"
 payload="$(cat)"
-# session_id is stable per session in claude/codex/grok/devin payloads;
+# session_id is stable per session in claude/codex/grok/devin payloads
+# (cursor hooks carry it as conversation_id);
 # fall back to a per-tool catch-all when absent.
 sid="$(printf '%s' "$payload" | python3 -c 'import sys,json
-try: print(json.load(sys.stdin).get("session_id") or "")
+try:
+  d=json.load(sys.stdin); print(d.get("session_id") or d.get("conversation_id") or "")
 except Exception: print("")' 2>/dev/null || true)"
 sid="${sid:-unknown}"
 # sanitize: session ids are uuids, but never trust input for a path component

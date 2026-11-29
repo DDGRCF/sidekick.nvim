@@ -108,14 +108,17 @@ function M.sessions()
       pid_cache[key] = {}
       if tool then
         for _, proc in ipairs(processes():list()) do
-          local env = proc.env or {}
-          if
-            tool:is_proc(proc)
-            and proc.cwd
-            and require("sidekick.cli.session").cwd({ cwd = proc.cwd }) == cwd
-            and env.ZELLIJ_SESSION_NAME == session_name
-          then
-            pid_cache[key][#pid_cache[key] + 1] = proc.pid
+          -- cheap string match first: proc.env/cwd hit the filesystem,
+          -- so they must only be resolved for actual candidates
+          if tool:is_proc(proc) then
+            local proc_cwd = proc.cwd
+            if
+              proc_cwd
+              and require("sidekick.cli.session").cwd({ cwd = proc_cwd }) == cwd
+              and (proc.env or {}).ZELLIJ_SESSION_NAME == session_name
+            then
+              pid_cache[key][#pid_cache[key] + 1] = proc.pid
+            end
           end
         end
       end

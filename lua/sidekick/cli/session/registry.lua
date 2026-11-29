@@ -12,6 +12,13 @@ function M.invalidate()
   M._dirty = true
 end
 
+--- Return the last snapshot without triggering discovery. Callers on
+--- latency-sensitive interactive paths must use this instead of `get`.
+---@return sidekick.cli.Session[]?
+function M.peek()
+  return M._snapshot
+end
+
 --- Drop all cached discovery state.
 function M.clear()
   M._snapshot = nil
@@ -37,7 +44,9 @@ function M.get(discover, opts)
   end
 
   M._snapshot = discover()
-  M._updated_at = now
+  -- Stamp completion rather than start time: a discovery slower than the TTL
+  -- would otherwise be born expired and never cache at all.
+  M._updated_at = vim.uv.now()
   M._generation = M._generation + 1
   M._dirty = false
   return M._snapshot, M._generation, true

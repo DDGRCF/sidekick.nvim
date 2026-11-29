@@ -41,6 +41,8 @@ describe("cli agent references", function()
     root = vim.fn.tempname()
     old.root = AgentReference.root
     old.sessions = Session.sessions
+    old.snapshot = Session.snapshot
+    old.terminal_sessions = Terminal.sessions
     old.active = Panel.active
     old.select = vim.ui.select
     old.input = vim.ui.input
@@ -55,6 +57,8 @@ describe("cli agent references", function()
   after_each(function()
     AgentReference.root = old.root
     Session.sessions = old.sessions
+    Session.snapshot = old.snapshot
+    Terminal.sessions = old.terminal_sessions
     Panel.active = old.active
     vim.ui.select = old.select
     vim.ui.input = old.input
@@ -105,8 +109,11 @@ describe("cli agent references", function()
       "old line",
       "\27[31mcurrent result\27[0m",
     })
-    Session.sessions = function()
+    Terminal.sessions = function()
       return { source }
+    end
+    Session.snapshot = function()
+      return {}
     end
     Config.cli.agent_reference = { max_lines = 1, max_bytes = 4096 }
     local requested
@@ -161,8 +168,11 @@ describe("cli agent references", function()
     local source = agent()
     source.buf = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_buf_set_lines(source.buf, 0, -1, false, { "discarded", "line one", "line two", "line three" })
-    Session.sessions = function()
+    Terminal.sessions = function()
       return { source }
+    end
+    Session.snapshot = function()
+      return {}
     end
     Config.cli.agent_reference = { max_lines = 3, max_bytes = 4096 }
 
@@ -177,8 +187,11 @@ describe("cli agent references", function()
     local source = agent()
     source.buf = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_buf_set_lines(source.buf, 0, -1, false, { string.rep("é", 600) })
-    Session.sessions = function()
+    Terminal.sessions = function()
       return { source }
+    end
+    Session.snapshot = function()
+      return {}
     end
     Config.cli.agent_reference = { max_lines = 1, max_bytes = 1024 }
 
@@ -237,8 +250,11 @@ describe("cli agent references", function()
       name = "codex",
       conversation_id = "target-conversation",
     })
-    Session.sessions = function()
+    Terminal.sessions = function()
       return { target, source }
+    end
+    Session.snapshot = function()
+      return {}
     end
     Panel.active = function()
       return target
@@ -271,6 +287,78 @@ describe("cli agent references", function()
     assert.is_table(select_opts.format_item(source, true))
     assert.is_table(select_opts.snacks.format(source))
     assert.are.same({ source, target }, sent)
+  end)
+
+  it("opens the picker without synchronous discovery and dedupes mux twins", function()
+    local source = agent()
+    -- the same logical agent rediscovered as a mux backend session shares the
+    -- instance id and must not appear as a second entry
+    local twin = agent()
+    twin.backend = "zellij"
+    twin.id = "zellij: claude abc source123"
+    Terminal.sessions = function()
+      return { source }
+    end
+    Session.snapshot = function()
+      return { twin }
+    end
+    Session.sessions = function()
+      error("the reference picker must never run synchronous discovery")
+    end
+    local target = agent({
+      id = "terminal: target",
+      instance_id = "target123",
+      name = "codex",
+      conversation_id = "target-conversation",
+    })
+    Panel.active = function()
+      return target
+    end
+    vim.ui.select = function(items, _, cb)
+      cb(items[1])
+    end
+    vim.ui.input = function(_, cb)
+      cb(nil) -- abort after the picker; only enumeration is under test
+    end
+    local items
+    local orig_select = vim.ui.select
+    vim.ui.select = function(i, _, cb)
+      items = i
+      cb(nil)
+    end
+
+    AgentReference.select()
+
+    vim.ui.select = orig_select
+    assert.are.same({ source }, items)
+  end)
+
+  it("merges passive snapshot entries that are not open in the panel", function()
+    local external = agent({ id = "zellij: devin abc ext1", instance_id = "ext1", name = "devin" })
+    Terminal.sessions = function()
+      return {}
+    end
+    Session.snapshot = function()
+      return { external }
+    end
+    local target = agent({
+      id = "terminal: target",
+      instance_id = "target123",
+      name = "codex",
+      conversation_id = "target-conversation",
+    })
+    Panel.active = function()
+      return target
+    end
+    local items
+    vim.ui.select = function(i, _, cb)
+      items = i
+      cb(nil)
+    end
+
+    AgentReference.select()
+
+    assert.are.same({ external }, items)
   end)
 
   it("embeds the handover note in the message and reference file", function()

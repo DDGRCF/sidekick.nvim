@@ -81,7 +81,34 @@ end
 
 ---@return sidekick.cli.Session[]
 local function live()
-  return vim.tbl_filter(running, Session.sessions())
+  -- Never run synchronous discovery here: it shells out to tmux/zellij/ps and
+  -- can block the editor for seconds. Keys typed during that window end up in
+  -- the picker typeahead and confirm or close it before it ever renders.
+  -- In-memory terminals are instant; mux/proc-discovered sessions are merged
+  -- passively from the last snapshot when one exists.
+  local ret = {} ---@type sidekick.cli.Session[]
+  local seen = {} ---@type table<string, boolean>
+  local function add(session)
+    if not running(session) then
+      return
+    end
+    local root = logical(session)
+    local key = root.instance_id or root.id or session.instance_id or session.id
+    if key then
+      if seen[key] then
+        return
+      end
+      seen[key] = true
+    end
+    ret[#ret + 1] = session
+  end
+  for _, session in ipairs(Terminal.sessions()) do
+    add(session)
+  end
+  for _, session in ipairs(Session.snapshot()) do
+    add(session)
+  end
+  return ret
 end
 
 ---@param session sidekick.cli.Session
@@ -132,11 +159,12 @@ function M.resolve(value, sessions)
 end
 
 ---@param target sidekick.cli.Session
+---@param sessions? sidekick.cli.Session[]
 ---@return sidekick.cli.Session[]
-function M.sources(target)
+function M.sources(target, sessions)
   local ret = vim.tbl_filter(function(session)
     return not same(session, target)
-  end, live())
+  end, sessions or live())
   table.sort(ret, function(a, b)
     local a_name = table.concat({ a.tool.name, one_line(a.title), session_id(a) }, "\31")
     local b_name = table.concat({ b.tool.name, one_line(b.title), session_id(b) }, "\31")
@@ -460,14 +488,7 @@ function M.select(opts)
     end
     return M.send(source, target, opts)
   end
-  local sources = vim.tbl_filter(function(session)
-    return not same(session, target)
-  end, sessions)
-  table.sort(sources, function(a, b)
-    local a_name = table.concat({ a.tool.name, one_line(a.title), session_id(a) }, "\31")
-    local b_name = table.concat({ b.tool.name, one_line(b.title), session_id(b) }, "\31")
-    return a_name < b_name
-  end)
+  local sources = M.sources(target, sessions)
   if #sources == 0 then
     return Util.warn("No other running agent is available to reference")
   end

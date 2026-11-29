@@ -29,7 +29,7 @@
 用户在手机上通过 Android App：
 
 1. 查看本地（Neovim + sidekick.nvim 管理的）AI CLI agent 会话列表与历史对话；
-2. 以聊天视图和终端视图实时同步会话输出；
+2. 以统一聊天视图实时同步会话输出（Terminal 独立视图已移除，PTY 直通仅作交互式菜单兜底）；
 3. 在手机端输入文本/按键，驱动本地 agent；
 4. 在手机上新建会话、恢复历史会话。
 
@@ -193,7 +193,7 @@ sidekick.nvim/                       主仓库（nvim 插件 + 文档）
 - **Frame**：`version` + `id`（发送方单调递增；0 = 事件）+ `reply_to` + `oneof body`；
   响应带 `reply_to`；`id` 不回绕。
 - **Hello**：加密通道建立后双方互发；`capabilities`/`tools`/`workspaces` 决定 UI 能力
-  （`structured_history=false` 的 tool 不显示 Chat 视图）。
+  （v1 曾约定 `structured_history=false` 的 tool 不显示 Chat 视图；现已统一为 Chat 单视图，无 Tab 切换）。
 - **Session.id = mux session 名 = sidekick sid**：`"<tool> <sha256(cwd) 前缀>[ <iid>]"`，
   与 Lua 端逐字节一致（`internal/sid` 有 nvim 生成的测试向量）。
   **远程新建会话必须按此命名**，否则电脑端无法识别/attach。
@@ -222,7 +222,7 @@ sidekick.nvim/                       主仓库（nvim 插件 + 文档）
 | **P2** ✅ | 结构化历史（codex/claude/pi/devin/antigravity） | 五大 provider `Messages` 解析 + fixture 校验、fsnotify+poll watch、reset 处理 |
 | **P3** ✅ | relay 账号系统（Gin） | 登录/TOTP/token 旋转与重放吊销/设备表/GitHub OAuth/RFC 8628 device flow/admin 全链路 + 单测 |
 | **P4** ✅ | relay WSS 路由 + 配对 + Noise E2E + 重连 | `internal/noise`（XXpsk3/KK + L2 9B 分片）、`relayhub`、`relayclient`、`bridge serve`、in-process `e2etest`、`deploy/` |
-| **P5** ✅ | Android App（登录/配对/会话/双视图/输入） | `core:{protocol,noise,ansi,store,relay}` + `:app` 源码/单测/Compose UI test + `assembleDebug` APK |
+| **P5** ✅ | Android App（登录/配对/会话/统一 Chat 单视图/输入） | `core:{protocol,noise,ansi,store,relay}` + `:app` 源码/单测/Compose UI test + `assembleDebug` APK |
 | **P6** | 推送、nvim 联动、媒体完善 | 见子文档"后续"章节 |
 
 依赖关系：P1/P2 可并行（都纯本地）；P3/P4 顺序；P5 依赖 P4（需真实 E2E 通道联调，

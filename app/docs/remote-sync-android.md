@@ -145,7 +145,7 @@ App → Custom Tab: GET /auth/github/start?redirect_uri=sidekick://auth/callback
 | `settings` | 外观主题（跟随系统/深色/浅色）、账号信息、TOTP 绑定、设备管理（标注本机/吊销）、登出 | 吊销 remote 设备立即生效；主题即时生效并持久化 |
 
 `session/{sid}` 交互与输入栏：
-- **自适应极简顶栏与自动唤出标题条**：移除冗余胶囊外框，顶栏仅保留 `<-`、工具名称点击锚点、无边框 `Chat / Terminal` 平滑滑动下划线 Tab（`48dp` 触控区，仅指示条轻量滑动、内容区干脆直切，大字体模式自动换行不挤压工具标题）与溢出菜单（内置终端字号/换行/复制屏幕）；进入页面或切换 Tab 时完整标题、连接状态、`session_id` 与终端 `ANSI · N 行` 信息条自然展示 `2.4s` 后平滑收起，弹出键盘、点击对话/终端空白处或向下滚动阅读时自动收起键盘/弹窗与标题条；当手指向上回拉、断开连接、回到前台或点按顶栏工具锚点时自动唤出或固定原标题条，且各悬浮操作按钮统一降为 `1dp` 轻阴影与 `0.5dp` hairline 轮廓。
+- **统一 Chat 单视图（已无 Terminal tab）**：会话页只有聊天流一个视图，不存在 `Chat / Terminal` Tab 行；终端输出不再以独立全屏视图呈现，仅在 `/` 命令补全面板的「终端实时 `>_`」PTY 直通模式内展示尾部若干行（用于交互式菜单选择）。顶栏为自适应极简样式：`<-`、工具名称点击锚点与溢出菜单；进入页面或切换 Tab 时完整标题、连接状态、`session_id` 与终端 `ANSI · N 行` 信息条自然展示 `2.4s` 后平滑收起，弹出键盘、点击对话/终端空白处或向下滚动阅读时自动收起键盘/弹窗与标题条；当手指向上回拉、断开连接、回到前台或点按顶栏工具锚点时自动唤出或固定原标题条，且各悬浮操作按钮统一降为 `1dp` 轻阴影与 `0.5dp` hairline 轮廓。
 - **底部悬浮输入框（ChatGPT 风格一体化胶囊）**：自适应 `navigationBarsPadding().imePadding()`；内部为 `16sp/23sp` 无边框文本域（IME action=send 等价于 `submit=true`）、左下角 `+` 多媒体附件面板与可折叠终端快捷键键帽开关、右下角高对比度圆形发送按钮（`↑`）；待发送附件以紧凑条展示在胶囊上方；支持消息引用回复条（`QuotedMessageBanner`）、`@` 工作区文件补全浮层（`ListFiles` E2E RPC）与 `/` CLI 命令补全浮层（`ListCommands` E2E RPC，融合核心内置命令保底含 `/compact` 与磁盘动态发现，并支持「终端实时 `>_`」PTY 直通兜底）。
 **输入框获焦时**发 `Presence{REMOTE,typing=true}`（节流 1s），失焦发 false；
 对端 `Presence{LOCAL}` 时输入栏上方显示"本地正在输入…"banner（不锁输入，只提示）。
@@ -159,13 +159,10 @@ App → Custom Tab: GET /auth/github/start?redirect_uri=sidekick://auth/callback
 - **同机 Agent 工作移交（Handover）**：会话顶部更多菜单提供 `"移交给其他 Agent"`，弹出面板支持选择同机其他 Agent（自动新建同目录会话）或注入到同机另一运行中会话，默认仅发送来源 Agent / Session ID / 工作区元信息与用户输入的交接说明（附带最近对话/终端上下文作为默认关闭的可选项），通过 `HandoverSessionRequest` 交接并直接切换进入目标 Agent 会话；
 - 底部 sticky "回到底部" 悬浮按钮，未上翻或主动发送时自动滚底；`reset` 事件 → 清空该 conv 的 Room 缓存 + `after_seq=0` 重拉 + 顶部 toast "历史已刷新"。
 
-**Terminal 视图**（`STREAM_SCREEN`）：
-- 顶部紧凑控制条：显示行数，支持字号缩放（10–16sp）、自动换行/横向滚动切换与一键复制屏幕文本；
-- `core/ansi` 把 `Screen.ansi` 解析成 `List<AnnotatedString>`（只支持 SGR：
-  `0,1,3,4,7,30-37,90-97,38;5;n,38;2;r;g;b` + `39/49` reset 前景/背景；其余 sequence 丢弃）。
-- 渲染：`LazyColumn` 分块（每 ~50 行一块）+ `item key=revision`；**不要** `Text(ansiString)` 一把梭
-  （2000 行 scrollback 会掉帧）。等宽字体 `FontFamily.Monospace`，`lineHeight` 紧凑。
-- 底部 sticky "回到底部" FAB；新 `Screen` 到达时若用户未上翻则 auto-scroll。
+**Terminal 视图（已移除，保留 PTY 直通兜底）**：独立全屏 Terminal tab 已删除，统一为 Chat 单视图。
+  `STREAM_SCREEN`/`core/ansi` 仍保留在协议与 core 层，用途收窄为：
+  `/` 命令补全面板的「终端实时 `>_`」模式展示 PTY 尾部 ~8 行（交互式菜单的 ↑/↓/Tab/⏎/Esc 键帽），
+  以及 `structured_history=false` 会话的兜底上下文；不再提供全屏终端渲染、字号缩放与复制屏幕条。
 
 **会话/历史列表**：
 - `HistoryEntry` 卡片：tool 徽标 + title/preview + 相对时间 + `live` 绿点。
@@ -215,19 +212,19 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
 - [ ] **手工 e2e**（真机里程碑验收，待有真机/Docker Compose 环境时实测）：
   1. 未登录冷启动 → GitHub 登录 →（若开 TOTP）TOTP → home；
   2. 扫码 → bridge 出现在 home；
-  3. 进入一个 codex live session → Chat/Terminal 双视图都有内容；
+  3. 进入一个 codex live session → 统一 Chat 视图正常流式渲染（无 Terminal tab）；
   4. 输入 `hello` 发送 → tmux 里出现 → 收到新 Screen/Message；
   5. `Esc`/`Ctrl-C`/`↑` 快捷键生效；
   6. 手机切飞行模式 → "离线"提示 → 恢复后自动重连且消息不丢（`after_seq` 续传）；
   7. 在电脑上 nvim attach 同一会话输入 → 手机显示"本地正在输入"；
   8. 吊销该手机设备 → App 被迫登出/断连；
-  9. `structured_history=false` 的无历史工具会话 → Chat tab 隐藏，Terminal 正常；`antigravity` (`agy`) 与 `codex/claude/pi/devin` 均支持 Chat/Terminal 双视图。
+  9. `structured_history=false` 的无历史工具会话 → 仍为统一 Chat 视图（无 Tab 行），可通过「终端实时 `>_`」PTY 直通操作交互式菜单；`antigravity` (`agy`) 与 `codex/claude/pi/devin` 均使用统一 Chat 单视图。
 
 ## 10. 后续（P6+）
 
 - **推送**：FCM（Google 服务）或 UnifiedPush/ntfy（无 GMS 也通）。注意隐私边界：
   relay 只看到 bridge 上报的**明文 metadata**（"session X needs attention"），
   内容仍 E2E；总纲 P6 再评估是否接受这个泄露面。v1 只做"App 前台时本地通知"。
-- agy 结构化历史已在 Go bridge 落地（`conversation_summaries.db` + `brain/<uuid>/.system_generated/logs/transcript.jsonl`），App 侧已同步开启 Chat/Terminal 双视图。
+- agy 结构化历史已在 Go bridge 落地（`conversation_summaries.db` + `brain/<uuid>/.system_generated/logs/transcript.jsonl`），App 侧已切换为统一 Chat 单视图（Terminal tab 已删除）。
 - **后续（Tier B 超大媒体扩展）**：>16 MiB 超大视频加密 Blob 中继断点续传（`BlobPointer`）、移动端直接录制 Opus 语音条与 Media3 高级自定义控制。
 - 多 bridge 并存时的快速切换 UI；session 搜索（Room FTS）。

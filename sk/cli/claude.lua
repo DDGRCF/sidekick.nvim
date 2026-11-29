@@ -103,8 +103,14 @@ return {
   -- 2.1.332: input at row 7 of 32). Session capture is `--session-id`
   -- command-line based, so the alternate screen breaks neither resume nor
   -- fork verification. `--settings` keeps the choice self-contained instead
-  -- of relying on the user's global settings.json.
-  cmd = { "claude", "--settings", '{"tui":"fullscreen"}' },
+  -- of relying on the user's global settings.json. The same inline settings
+  -- carry the native lifecycle bridge because `--settings` otherwise bypasses
+  -- hook entries installed in the user-level settings file.
+  cmd = {
+    "claude",
+    "--settings",
+    '{"tui":"fullscreen","hooks":{"UserPromptSubmit":[{"matcher":"","hooks":[{"type":"command","command":"\\"${XDG_STATE_HOME:-$HOME/.local/state}/nvim/sidekick/bin/sidekick-event-bridge\\" claude","timeout":5}]}],"PermissionRequest":[{"matcher":"","hooks":[{"type":"command","command":"\\"${XDG_STATE_HOME:-$HOME/.local/state}/nvim/sidekick/bin/sidekick-event-bridge\\" claude","timeout":5}]}],"Stop":[{"matcher":"","hooks":[{"type":"command","command":"\\"${XDG_STATE_HOME:-$HOME/.local/state}/nvim/sidekick/bin/sidekick-event-bridge\\" claude","timeout":5}]}],"SessionStart":[{"matcher":"","hooks":[{"type":"command","command":"\\"${XDG_STATE_HOME:-$HOME/.local/state}/nvim/sidekick/bin/sidekick-event-bridge\\" claude","timeout":5}]}],"SessionEnd":[{"matcher":"","hooks":[{"type":"command","command":"\\"${XDG_STATE_HOME:-$HOME/.local/state}/nvim/sidekick/bin/sidekick-event-bridge\\" claude","timeout":5}]}]}}',
+  },
   capabilities = {
     resume = true,
     fork = true,

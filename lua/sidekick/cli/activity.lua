@@ -140,16 +140,105 @@ function M.set(terminal, status, data)
 end
 
 ---@param terminal sidekick.cli.Terminal
+---@param tool string
+---@param conversation sidekick.cli.Conversation?
+local function register_sideband(terminal, tool, conversation)
+  if (tool ~= "pi" and tool ~= "omp") or type(conversation) ~= "table" then
+    return
+  end
+  local env_name = tool == "pi" and "SIDEKICK_PI_SESSION_FILE" or "SIDEKICK_OMP_SESSION_FILE"
+  local control = conversation.data and conversation.data.control
+  local function env_value(source)
+    return source and source.tool and source.tool.env and source.tool.env[env_name] or nil
+  end
+  control = control or env_value(terminal) or env_value(terminal.parent)
+  if type(control) ~= "string" or control == "" then
+    return
+  end
+  local path = control:gsub("%.json$", "") .. ".events.jsonl"
+  local Native = require("sidekick.cli.native_events")
+  local key = type(conversation.id) == "string" and Native.key(tool, conversation.id) or nil
+  if key then
+    Native.watch_file(tool, key, path)
+  end
+end
+
+---@param terminal sidekick.cli.Terminal
+---@return string[]
+local function native_keys(terminal)
+  local tool = terminal.tool and terminal.tool.name
+  if type(tool) ~= "string" or tool == "" then
+    return {}
+  end
+  local Native = require("sidekick.cli.native_events")
+  local ret = {} ---@type string[]
+  local seen = {} ---@type table<string, boolean>
+  local function add(conversation)
+    register_sideband(terminal, tool, conversation)
+    local id = type(conversation) == "table" and conversation.id or nil
+    local key = type(id) == "string" and Native.key(tool, id) or nil
+    if key and not seen[key] then
+      seen[key] = true
+      ret[#ret + 1] = key
+    end
+  end
+  -- For mux-backed terminals the parent is the logical provider session and
+  -- receives asynchronously refreshed conversation metadata first.
+  add(terminal.parent and terminal.parent.conversation)
+  add(terminal.conversation)
+  return ret
+end
+
+---@param terminal sidekick.cli.Terminal
+---@param key string
+---@param state sidekick.cli.NativeEventState
+---@return boolean
+local function native_ignored(terminal, key, state)
+  return terminal._sidekick_native_ignore_key == key
+    and type(terminal._sidekick_native_ignore_seq) == "number"
+    and state.seq <= terminal._sidekick_native_ignore_seq
+end
+
+--- Read the current native state for a terminal. The second result is the
+--- state even when it was invalidated by a newer local input; the fourth
+--- result means a native channel exists for the current conversation.
+---@param terminal sidekick.cli.Terminal
+---@return sidekick.cli.ActivityStatus? status
+---@return sidekick.cli.NativeEventState? state
+---@return string? key
+---@return boolean present
+local function native_lookup(terminal)
+  local keys = native_keys(terminal)
+  if #keys == 0 then
+    return
+  end
+  local Native = require("sidekick.cli.native_events")
+  for _, key in ipairs(keys) do
+    local ok, status, state = pcall(Native.status_key, key)
+    if ok and type(state) == "table" then
+      if native_ignored(terminal, key, state) then
+        return nil, state, key, true
+      end
+      return status, state, key, true
+    end
+  end
+  return nil, nil, keys[1], false
+end
+
+---@param terminal sidekick.cli.Terminal
 ---@param event sidekick.cli.ActivityEvent
----@return sidekick.cli.ActivityStatus?
+---@return sidekick.cli.ActivityStatus? status
+---@return "native"|"markers"|nil source
+---@return sidekick.cli.NativeEventState? native_state
 local function adapter(terminal, event)
   -- Native hook events (bridge-written) are authoritative; footer text
   -- markers only fill in when no native channel exists for the session.
-  local conversation = terminal.conversation or (terminal.parent and terminal.parent.conversation)
-  if conversation and terminal.tool then
-    local ok_native, native = pcall(require("sidekick.cli.native_events").status, terminal.tool.name, conversation.id)
-    if ok_native and native then
-      return native
+  -- Process exit is terminal-local evidence, though, so a sticky native
+  -- lifecycle state must never mask a non-zero exit.
+  if event.type ~= "exit" then
+    local native, native_state, _, native_present = native_lookup(terminal)
+    if native_present then
+      return native, "native", native_state
     end
   end
   local status = terminal.tool and terminal.tool.config and terminal.tool.config.status
@@ -158,7 +247,7 @@ local function adapter(terminal, event)
   end
   local ok, ret = pcall(status, terminal.tool, event)
   if ok then
-    return ret
+    return ret, ret and "markers" or nil
   end
   Util.debug("CLI status adapter failed", ret)
 end
@@ -202,6 +291,29 @@ local function complete_later(terminal)
   end)
 end
 
+--- Apply an authoritative native lifecycle event. Native states do not use
+--- the quiet-output completion heuristic: the hook stream itself carries the
+--- next turn boundary.
+---@param terminal sidekick.cli.Terminal
+---@param status sidekick.cli.ActivityStatus
+---@param data? sidekick.cli.NativeEventState|table
+function M.native(terminal, status, data)
+  if type(status) ~= "string" then
+    return
+  end
+  if status == "working" or status == "waiting" or status == "done" then
+    terminal._sidekick_working = true
+  elseif status == "idle" then
+    terminal._sidekick_working = false
+  end
+  if type(data) == "table" then
+    terminal._sidekick_native_key = data.key or terminal._sidekick_native_key
+    terminal._sidekick_native_seq = data.seq or terminal._sidekick_native_seq
+  end
+  stop_timer(terminal)
+  M.set(terminal, status, data)
+end
+
 ---@class sidekick.cli.ActivityEvent
 ---@field type sidekick.cli.ActivityEventType
 ---@field data? string
@@ -219,9 +331,13 @@ local function event(terminal, kind, opts)
     code = opts.code,
     terminal = terminal,
   } --[[@as sidekick.cli.ActivityEvent]]
-  local exact = adapter(terminal, ev)
+  local exact, source, native_state = adapter(terminal, ev)
   if exact then
-    M.set(terminal, exact)
+    if source == "native" then
+      M.native(terminal, exact, native_state)
+    else
+      M.set(terminal, exact)
+    end
     return exact
   end
 end
@@ -243,6 +359,14 @@ end
 ---@param input? string
 function M.input(terminal, input)
   stop_timer(terminal)
+  -- The previous native lifecycle state is stale the moment the user submits
+  -- input. Remember its sequence so a prior `Stop` cannot win the race
+  -- against the not-yet-written `UserPromptSubmit` hook for this turn.
+  local _, native_state, native_key = native_lookup(terminal)
+  if native_state and native_key then
+    terminal._sidekick_native_ignore_key = native_key
+    terminal._sidekick_native_ignore_seq = native_state.seq
+  end
   if type(input) == "string" then
     local text = normalize(input)
     if text ~= "" then
@@ -263,22 +387,27 @@ function M.output(terminal, output)
   end
   -- Exact footer markers describe the screen, so they apply even when the
   -- prompt was typed straight into the terminal instead of sent through
-  -- sidekick. A `done` verdict is only meaningful once a turn was observed,
-  -- though: boot screens render the same idle footer.
-  local exact = adapter(terminal, {
+  -- sidekick. A marker-derived `done` verdict is only meaningful once a turn
+  -- was observed, though: boot screens render the same idle footer.
+  local exact, source, native_state = adapter(terminal, {
     type = "output",
     data = output,
     terminal = terminal,
   } --[[@as sidekick.cli.ActivityEvent]])
   if
     exact == "done"
+    and source ~= "native"
     and not (terminal._sidekick_working or terminal.status == "working" or terminal.status == "waiting")
   then
     exact = nil
   end
   if exact then
     mark_unread(terminal)
-    M.set(terminal, exact)
+    if source == "native" then
+      M.native(terminal, exact, native_state)
+    else
+      M.set(terminal, exact)
+    end
     return
   end
   if not terminal._sidekick_working then
@@ -286,7 +415,9 @@ function M.output(terminal, output)
   end
   mark_unread(terminal)
   M.set(terminal, "working")
-  complete_later(terminal)
+  if source ~= "native" then
+    complete_later(terminal)
+  end
 end
 
 ---@param terminal sidekick.cli.Terminal
@@ -333,5 +464,46 @@ end
 function M.unread(terminal)
   return terminal._sidekick_unread == true
 end
+
+---@param terminal sidekick.cli.Terminal
+---@param key string
+---@return boolean
+local function native_matches(terminal, key)
+  for _, candidate in ipairs(native_keys(terminal)) do
+    if candidate == key then
+      return true
+    end
+  end
+  return false
+end
+
+---@param ev {data?:any}
+local function dispatch_native_event(ev)
+  local data = ev.data
+  if type(data) ~= "table" or type(data.key) ~= "string" or type(data.status) ~= "string" then
+    return
+  end
+  local ok, Terminal = pcall(require, "sidekick.cli.terminal")
+  if not ok or type(Terminal.terminals) ~= "table" then
+    return
+  end
+  for _, terminal in pairs(Terminal.terminals) do
+    if native_matches(terminal, data.key) then
+      local ignored = data.seq
+        and terminal._sidekick_native_ignore_key == data.key
+        and type(terminal._sidekick_native_ignore_seq) == "number"
+        and data.seq <= terminal._sidekick_native_ignore_seq
+      if not ignored then
+        M.native(terminal, data.status, data)
+      end
+    end
+  end
+end
+
+vim.api.nvim_create_autocmd("User", {
+  group = vim.api.nvim_create_augroup("sidekick.cli.activity.native", { clear = true }),
+  pattern = "SidekickCliNativeEvent",
+  callback = dispatch_native_event,
+})
 
 return M

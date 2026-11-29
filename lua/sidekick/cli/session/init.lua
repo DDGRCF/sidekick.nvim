@@ -259,6 +259,14 @@ function M.sessions(opts)
   return snapshot
 end
 
+--- The last discovery snapshot without triggering rediscovery. Interactive
+--- pickers use this: synchronous mux/proc discovery can block the editor for
+--- seconds, and keys typed during that window land in the picker's typeahead.
+---@return sidekick.cli.Session[]
+function M.snapshot()
+  return Registry.peek() or {}
+end
+
 --- Mark provider discovery stale. The next query rebuilds the snapshot.
 function M.invalidate()
   Registry.invalidate()

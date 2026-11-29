@@ -131,7 +131,7 @@ describe("cli sessions", function()
     assert.is_true(session.conversation.resumable)
     assert.is_true(Managed.valid_id(session.conversation.id))
     assert.are.same(
-      { "claude", "--settings", '{"tui":"fullscreen"}', "--session-id", session.conversation.id },
+      { "claude", "--settings", Config.get_tool("claude").cmd[3], "--session-id", session.conversation.id },
       session.tool.cmd
     )
 

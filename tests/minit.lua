@@ -2,6 +2,14 @@
 
 vim.env.LAZY_STDPATH = ".tests"
 vim.env.LAZY_PATH = vim.fs.normalize("~/projects/lazy.nvim")
+vim.env.SIDEKICK_NATIVE_HOOKS = "0"
+
+-- luassert keeps its modules under src/ rather than lua/, so make the
+-- lazy-managed checkout visible to Neovim's Lua loader in offline CI runs.
+local luassert_src = vim.uv.cwd() .. "/.tests/data/nvim/lazy/luassert/src"
+package.path = package.path .. ";" .. luassert_src .. "/?.lua;" .. luassert_src .. "/?/init.lua"
+local say_src = vim.uv.cwd() .. "/.tests/data/nvim/lazy/say/src"
+package.path = package.path .. ";" .. say_src .. "/?.lua;" .. say_src .. "/?/init.lua"
 
 if vim.fn.isdirectory(vim.env.LAZY_PATH) == 1 then
   loadfile(vim.env.LAZY_PATH .. "/bootstrap.lua")()

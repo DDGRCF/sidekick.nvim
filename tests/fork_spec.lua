@@ -197,7 +197,10 @@ describe("cli conversation fork", function()
         expected = { "opencode", "--port", "0", "--session", "conversation-42", "--fork" },
       },
       { name = "grok", expected = { "grok", "--resume", "conversation-42", "--fork-session" } },
-      { name = "antigravity", expected = { "agy", "--settings", '{"altScreenMode":"always"}', "--conversation", "conversation-42" } },
+      {
+        name = "antigravity",
+        expected = { "agy", "--settings", '{"altScreenMode":"always"}', "--conversation", "conversation-42" },
+      },
     }) do
       local config = assert(loadfile("sk/cli/" .. case.name .. ".lua"))()
       local current = {
@@ -205,6 +208,9 @@ describe("cli conversation fork", function()
         cmd = config.cmd,
         config = config,
       }
+      if case.name == "claude" then
+        case.expected[3] = config.cmd[3]
+      end
       local cmd, mode = Fork.command(current, conversation(case.name))
       assert.are.same(case.expected, cmd)
       assert.are.equal("exact", mode)
