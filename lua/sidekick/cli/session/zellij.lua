@@ -88,6 +88,21 @@ function M:attach()
   return self:terminal(false)
 end
 
+--- Inject synthetic mouse-wheel events into the pane. Agents that scroll
+--- natively almost universally speak the SGR mouse protocol, and zellij
+--- forwards the bytes to the application untouched.
+---@param direction "up"|"down"
+function M:scroll_input(direction)
+  -- SGR mouse wheel: ESC[<64;x;yM up, ESC[<65;x;yM down (x/y are ignored for wheels)
+  local seq = direction == "up" and "\x1b[<64;10;5M" or "\x1b[<65;10;5M"
+  local bytes = {}
+  for i = 1, #seq do
+    bytes[#bytes + 1] = tostring(seq:byte(i))
+  end
+  return Util.exec(vim.list_extend({ "zellij", "-s", self.mux_session, "action", "write" }, bytes), { notify = false })
+    ~= nil
+end
+
 --- Scroll the pane through zellij's own scroll layer. Works uniformly for
 --- every agent regardless of how it renders, and the user never leaves
 --- terminal mode: the attach client repaints the scrolled viewport live.

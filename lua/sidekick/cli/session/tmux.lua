@@ -181,6 +181,21 @@ function M:pane_id()
   return self.tmux_pane_id
 end
 
+--- Inject synthetic mouse-wheel events into the pane (SGR mouse protocol).
+---@param direction "up"|"down"
+function M:scroll_input(direction)
+  local pane = self:pane_id()
+  if not pane then
+    return false
+  end
+  local seq = direction == "up" and "\x1b[<64;10;5M" or "\x1b[<65;10;5M"
+  local hex = {}
+  for i = 1, #seq do
+    hex[#hex + 1] = ("%02x"):format(seq:byte(i))
+  end
+  return Util.exec(vim.list_extend({ "tmux", "send-keys", "-t", pane, "-H" }, hex), { notify = false }) ~= nil
+end
+
 --- Scroll the pane through tmux copy mode. copy-mode commands sent via
 --- send-keys -X enter copy mode implicitly and scroll the live viewport.
 ---@param direction "up"|"down"

@@ -175,8 +175,20 @@ local function scroll(t, delta)
   -- in the alternate screen), so buffer scrolling cannot reach it. This also
   -- covers agents that scroll natively — no terminal-mode exit needed.
   local parent = t.parent
-  if parent and type(parent.scroll) == "function" and parent:scroll(delta < 0 and "up" or "down") then
-    return
+  local dir = delta < 0 and "up" or "down"
+  -- Agents that scroll natively live in the alternate screen, where no mux
+  -- scrollback exists by definition — the only way to scroll them is feeding
+  -- synthetic wheel input they can act on. Inline-rendered agents keep real
+  -- scrollback in the multiplexer, scrolled through the mux's own layer.
+  if parent then
+    if t.tool and t.tool.native_scroll and type(parent.scroll_input) == "function" then
+      if parent:scroll_input(dir) then
+        return
+      end
+    end
+    if type(parent.scroll) == "function" and parent:scroll(dir) then
+      return
+    end
   end
   if vim.fn.mode(true) == "t" then
     vim.cmd.stopinsert()

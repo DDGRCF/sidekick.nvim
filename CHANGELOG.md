@@ -87,6 +87,8 @@
 
 ### Bug Fixes
 
+* **cli:** scroll fullscreen alternate-screen agents by injecting synthetic SGR mouse-wheel events into the mux pane (`zellij action write` / `tmux send-keys -H`) — alt-screen content has no scrollback by definition, so native-scroll tools (claude/codex/grok/pi/crush/opencode/agy/copilot) receive wheel input they can act on themselves, while inline-rendered tools keep using the mux scroll layer
+
 * **cli:** make agent-output scrolling universal in mux sessions — the scroll actions (`<a-u>`/`<a-d>`) on mux-backed terminals now drive the multiplexer's own scroll layer (zellij `action half-page-scroll-*`, tmux copy-mode `halfpage-*`) instead of scrolling the nvim buffer, which never held mux scrollback because attach clients render in the alternate screen; scrolling now works for every agent regardless of native-scroll support or fullscreen rendering, and no longer requires leaving terminal mode
 
 * **cli:** fix mux scrollback being unavailable on zellij — revive the commented-out pane dump against modern zellij (`dump-screen --full --ansi` on 0.41+, verified 2554 scrollback lines with ANSI colors in ~27ms, on par with tmux `capture-pane`; plain-text fallback for older versions), so `<a-u>`/`<a-d>` scrolling and scrollback snapshots now work for zellij-backed agents whose tools do not scroll natively (omp/devin); note `Alt j/k` can never scroll in zellij — those are `MoveFocus` bindings and a no-op in single-pane layouts, use sidekick scroll keys or zellij `Ctrl+s` scroll mode
