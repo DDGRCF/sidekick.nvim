@@ -22,6 +22,9 @@
 
 ### Bug Fixes
 
+* **cli:** detect agent activity for prompts typed directly into the terminal — exact footer markers no longer require the prompt to be sent through sidekick's send pipeline (the `_sidekick_working` gate now only applies to the generic quiet-output fallback), while boot-screen idle footers are suppressed until a turn was actually observed
+* **cli:** detect codex permission prompts as `waiting` (`Would you like to grant these permissions?` / `Would you like to make the following edits?`)
+
 * **cli:** stop `open_conversation` from spawning duplicate resume processes — live tmux/zellij panes running the requested conversation are now discovered and attached first (conversation matched from persisted metadata or live process capture), and the provider writer-lock preflight (codex `active_writer`/`writer_unknown`) blocks the spawn with an error instead of starting a conflicting second writer
 
 * **nes:** stop misplacing/duplicating lines when partially accepting edits — sibling edits are now remapped with deterministic byte/line arithmetic (`Diff.transform_pos`) instead of extmarks, which could not survive the whole-line buffer rewrite and collapsed positions onto wrong rows; single-line block hunks trim their mutation to the actually changed bytes via common affixes, remaining edits keep the precise columns of the original range instead of expanding to full lines (so they no longer overlap neighbours), pure insertion hunks can also be accepted from the line below the insertion point, and the accept-all cursor jump no longer uses the whole proposal's byte length as a column

@@ -249,17 +249,35 @@ end
 ---@param terminal sidekick.cli.Terminal
 ---@param output? string
 function M.output(terminal, output)
-  if not terminal._sidekick_working then
-    return
-  end
   if is_echo(terminal, output) then
     return
   end
-  mark_unread(terminal)
-  if not event(terminal, "output", { data = output }) then
-    M.set(terminal, "working")
-    complete_later(terminal)
+  -- Exact footer markers describe the screen, so they apply even when the
+  -- prompt was typed straight into the terminal instead of sent through
+  -- sidekick. A `done` verdict is only meaningful once a turn was observed,
+  -- though: boot screens render the same idle footer.
+  local exact = adapter(terminal, {
+    type = "output",
+    data = output,
+    terminal = terminal,
+  } --[[@as sidekick.cli.ActivityEvent]])
+  if
+    exact == "done"
+    and not (terminal._sidekick_working or terminal.status == "working" or terminal.status == "waiting")
+  then
+    exact = nil
   end
+  if exact then
+    mark_unread(terminal)
+    M.set(terminal, exact)
+    return
+  end
+  if not terminal._sidekick_working then
+    return
+  end
+  mark_unread(terminal)
+  M.set(terminal, "working")
+  complete_later(terminal)
 end
 
 ---@param terminal sidekick.cli.Terminal

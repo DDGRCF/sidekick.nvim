@@ -269,4 +269,55 @@ describe("cli activity", function()
     Util.notify = original_notify
     assert.is_false(when())
   end)
+
+  it("detects exact markers for prompts typed directly into the terminal", function()
+    local t = terminal("idle")
+    t.tool.config.status = function(_, event)
+      if event.type ~= "output" then
+        return nil
+      end
+      if event.data and event.data:find("esc to interrupt", 1, true) then
+        return "working"
+      end
+      if event.data and event.data:find("for shortcuts", 1, true) then
+        return "done"
+      end
+      return nil
+    end
+
+    -- No Activity.input: the user typed the prompt straight into the pty.
+    Activity.output(t, "esc to interrupt")
+    assert.are.equal("working", t.status)
+
+    Activity.output(t, "? for shortcuts")
+    assert.are.equal("done", t.status)
+    Activity.close(t)
+  end)
+
+  it("suppresses a boot-screen done before any turn was observed", function()
+    local t = terminal("starting")
+    t.tool.config.status = function(_, event)
+      if event.type == "output" and event.data and event.data:find("for shortcuts", 1, true) then
+        return "done"
+      end
+      return nil
+    end
+
+    Activity.output(t, "? for shortcuts")
+    assert.are.equal("starting", t.status)
+    Activity.close(t)
+  end)
+
+  it("still gates the quiet-output fallback behind tracked input", function()
+    local old_ms = Config.cli.status.quiet_ms
+    Config.cli.status.quiet_ms = 10000
+    local t = terminal("idle")
+
+    Activity.output(t, "generic output with no markers")
+    assert.are.equal("idle", t.status)
+    assert.is_nil(t.activity_timer)
+
+    Config.cli.status.quiet_ms = old_ms
+    Activity.close(t)
+  end)
 end)

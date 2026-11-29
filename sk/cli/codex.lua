@@ -23,7 +23,16 @@ return {
   -- Codex prints the interrupt shortcut next to the elapsed timer while a
   -- turn runs. There is no stable idle footer, so `done` still comes from the
   -- generic quiet-output fallback.
-  status = Status.markers({ busy = Status.INTERRUPT_HINT }),
+  status = Status.markers({
+    busy = Status.INTERRUPT_HINT,
+    -- Permission prompts of codex 0.172 (strings from the binary): the
+    -- question header is the stable part, the option rows below it rewrap
+    -- with the terminal width.
+    waiting = {
+      "Would you like to grant these permissions?",
+      "Would you like to make the following edits?",
+    },
+  }),
   url = "https://github.com/openai/codex",
   usage = require("sidekick.cli.agent_usage").codex,
   resume = require("sidekick.cli.provider_sessions").adapter("codex", { "resume" }),
