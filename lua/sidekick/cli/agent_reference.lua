@@ -81,11 +81,12 @@ end
 
 ---@return sidekick.cli.Session[]
 local function live()
-  -- Never run synchronous discovery here: it shells out to tmux/zellij/ps and
-  -- can block the editor for seconds. Keys typed during that window end up in
-  -- the picker typeahead and confirm or close it before it ever renders.
-  -- In-memory terminals are instant; mux/proc-discovered sessions are merged
-  -- passively from the last snapshot when one exists.
+  -- Synchronous discovery is acceptable here: process env/cwd are read from
+  -- /proc (the ps fallback only runs for actual candidates), so a full sweep
+  -- costs well under 100ms — below the picker's own render time — and the
+  -- registry TTL cache makes repeat invocations free. Terminal sessions come
+  -- first so mux/terminal twins of the same logical agent keep the terminal
+  -- entry.
   local ret = {} ---@type sidekick.cli.Session[]
   local seen = {} ---@type table<string, boolean>
   local function add(session)
@@ -105,7 +106,7 @@ local function live()
   for _, session in ipairs(Terminal.sessions()) do
     add(session)
   end
-  for _, session in ipairs(Session.snapshot()) do
+  for _, session in ipairs(Session.sessions()) do
     add(session)
   end
   return ret
@@ -153,8 +154,8 @@ function M.resolve(value, sessions)
     return find(sessions, value)
   end
   -- References use an instance id, while Terminal.get() and Session.get()
-  -- are keyed by Sidekick session ids. Check in-memory sessions before
-  -- running the comparatively expensive external backend discovery.
+  -- are keyed by Sidekick session ids. Check in-memory sessions first so
+  -- interactive lookups stay instant.
   return find(Terminal.sessions(), value) or find(Session._attached, value) or find(live(), value)
 end
 

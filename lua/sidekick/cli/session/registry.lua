@@ -12,13 +12,6 @@ function M.invalidate()
   M._dirty = true
 end
 
---- Return the last snapshot without triggering discovery. Callers on
---- latency-sensitive interactive paths must use this instead of `get`.
----@return sidekick.cli.Session[]?
-function M.peek()
-  return M._snapshot
-end
-
 --- Drop all cached discovery state.
 function M.clear()
   M._snapshot = nil
