@@ -307,7 +307,9 @@ function M.attach(session)
       title = session.title,
       conversation = session.conversation,
       forked_from = session.forked_from,
-      skip_resume_prepare = session.skip_resume_prepare,
+      -- `cmd` is the mux start/attach command: the parent already ran resume
+      -- preparation, and repeating it would append provider flags to it.
+      skip_resume_prepare = true,
       hidden = session.hidden,
     })
     session:start()

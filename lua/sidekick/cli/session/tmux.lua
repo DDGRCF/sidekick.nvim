@@ -183,12 +183,13 @@ end
 
 --- Inject synthetic mouse-wheel events into the pane (SGR mouse protocol).
 ---@param direction "up"|"down"
-function M:scroll_input(direction)
+---@param count? integer wheel notches to send
+function M:scroll_input(direction, count)
   local pane = self:pane_id()
   if not pane then
     return false
   end
-  local seq = direction == "up" and "\x1b[<64;10;5M" or "\x1b[<65;10;5M"
+  local seq = (direction == "up" and "\x1b[<64;10;5M" or "\x1b[<65;10;5M"):rep(count or 1)
   local hex = {}
   for i = 1, #seq do
     hex[#hex + 1] = ("%02x"):format(seq:byte(i))
@@ -196,8 +197,9 @@ function M:scroll_input(direction)
   return Util.exec(vim.list_extend({ "tmux", "send-keys", "-t", pane, "-H" }, hex), { notify = false }) ~= nil
 end
 
---- Scroll the pane through tmux copy mode. copy-mode commands sent via
---- send-keys -X enter copy mode implicitly and scroll the live viewport.
+--- Scroll the pane through tmux copy mode. `send-keys -X` fails with "not in
+--- a mode" outside copy mode, so enter it first (a no-op when already there);
+--- `-e` leaves copy mode again once scrolled back to the bottom.
 ---@param direction "up"|"down"
 function M:scroll(direction)
   local pane = self:pane_id()
@@ -205,7 +207,10 @@ function M:scroll(direction)
     return false
   end
   local cmd = direction == "up" and "halfpage-up" or "halfpage-down"
-  return Util.exec({ "tmux", "send-keys", "-t", pane, "-X", cmd }, { notify = false }) ~= nil
+  return Util.exec(
+    { "tmux", "copy-mode", "-e", "-t", pane, ";", "send-keys", "-t", pane, "-X", cmd },
+    { notify = false }
+  ) ~= nil
 end
 
 ---Send text to a tmux pane

@@ -182,7 +182,7 @@ local function scroll(t, delta)
   -- scrollback in the multiplexer, scrolled through the mux's own layer.
   if parent then
     if t.tool and t.tool.native_scroll and type(parent.scroll_input) == "function" then
-      if parent:scroll_input(dir) then
+      if parent:scroll_input(dir, math.abs(delta)) then
         return
       end
     end

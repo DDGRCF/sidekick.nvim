@@ -139,6 +139,10 @@ Stop(id string) error }`，`tmux`/`zellij` 两个实现。mux 会话名 = `inter
 - `zellij list-sessions` 输出带 ANSI color → 先 strip（`\x1b\[[0-9;]*[A-Za-z]`）。
 - `zellij action` 作用域要实测 0.44 的 `-s <name>` 是否对 action 生效；不生效则 v1 zellij 只读
   （list + `action dump-screen`），input 返回 `ERROR_CODE_UNSUPPORTED`。
+  **已实测 0.44 生效并实现输入**：`write-chars` 输入文本（unicode 正常），`write <bytes>`
+  发送特殊键（Enter=13、Ctrl-C=3、方向键 ESC[A/B/C/D）；注意 zellij 会话不存在时退出码仍为 0，
+  错误只体现在 stderr 文本，须按内容判定 `ErrNotFound`。输入目标是会话**聚焦面板**，
+  无 pane 寻址能力。
 - `dump-screen` 是纯文本无 ANSI；`Screen.ansi` 直接放纯文本，App 端标注"无颜色"。
 - **zellij 不支持远程新建会话**（sidekick 的 zellij create 依赖 nvim 内 terminal）：
   `Start` → `ErrUnsupported`。

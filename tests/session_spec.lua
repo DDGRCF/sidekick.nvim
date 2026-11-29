@@ -412,6 +412,88 @@ describe("cli sessions", function()
     assert.are.same({}, sessions)
   end)
 
+  it("addresses freshly created Zellij sessions by their sid", function()
+    local Util = require("sidekick.util")
+    local session = Session.new({
+      tool = { name = "zellij-scroll-agent", cmd = { "true" }, config = {} },
+      backend = "zellij",
+    })
+    local calls = {} ---@type string[][]
+    local old_exec = Util.exec
+    Util.exec = function(cmd)
+      calls[#calls + 1] = cmd
+      return {}, ""
+    end
+
+    local ok, err = pcall(function()
+      assert.is_true(session:scroll_input("up", 3))
+      assert.is_true(session:scroll("down"))
+    end)
+
+    Util.exec = old_exec
+    assert(ok, err)
+    assert.are.equal(session.sid, session.mux_session)
+    assert.are.same({ "zellij", "-s", session.sid, "action", "write" }, vim.list_slice(calls[1], 1, 5))
+    assert.are.equal(#("\x1b[<64;10;5M"):rep(3), #calls[1] - 5)
+    assert.are.same({ "zellij", "-s", session.sid, "action", "half-page-scroll-down" }, calls[2])
+  end)
+
+  it("enters tmux copy mode before scrolling the pane", function()
+    local Util = require("sidekick.util")
+    local Tmux = require("sidekick.cli.session.tmux")
+    local session = setmetatable({ tmux_pane_id = "%7" }, Tmux)
+    local calls = {} ---@type string[][]
+    local old_exec, old_pane_id = Util.exec, Tmux.pane_id
+    Util.exec = function(cmd)
+      calls[#calls + 1] = cmd
+      return {}, ""
+    end
+    Tmux.pane_id = function(self)
+      return self.tmux_pane_id
+    end
+
+    local ok, err = pcall(function()
+      assert.is_true(session:scroll("up"))
+    end)
+
+    Util.exec, Tmux.pane_id = old_exec, old_pane_id
+    assert(ok, err)
+    assert.are.same(
+      { "tmux", "copy-mode", "-e", "-t", "%7", ";", "send-keys", "-t", "%7", "-X", "halfpage-up" },
+      calls[1]
+    )
+  end)
+
+  it("does not re-run resume preparation on the mux wrapper command", function()
+    local Terminal = Session.backends.terminal
+    local old_start = Terminal.start
+    Terminal.start = function() end
+    local prepared = 0
+    local tool = Config.get_tool("codex"):clone({ cmd = { "agent" } })
+    tool.config = vim.tbl_extend("force", {}, tool.config, {
+      resume = {
+        prepare = function(t)
+          prepared = prepared + 1
+          return { cmd = vim.list_extend(vim.deepcopy(t.cmd), { "--managed" }) }
+        end,
+      },
+    })
+    local parent = Session.new({ tool = tool, backend = "terminal" })
+    parent.start = function()
+      return { cmd = { "mux", "new", ";", "set-option", "status", "off" } }
+    end
+
+    local ok, wrapper = pcall(Session.attach, parent)
+
+    Terminal.start = old_start
+    if ok then
+      Session._attached[wrapper.id] = nil
+    end
+    assert(ok, wrapper)
+    assert.are.equal(1, prepared)
+    assert.are.same({ "mux", "new", ";", "set-option", "status", "off" }, wrapper.tool.cmd)
+  end)
+
   it("skips managed session preparation for provider-native forks", function()
     local prepared = false
     local session = Session.new({

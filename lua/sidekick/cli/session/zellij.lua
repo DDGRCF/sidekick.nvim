@@ -22,6 +22,13 @@ layout {
 session_serialization false
 ]]
 
+function M:init()
+  -- Sessions sidekick creates are named after the sid (see `terminal()`), so
+  -- record it up front: every `zellij -s` command needs the name before any
+  -- discovery pass could fill it in.
+  self.mux_session = self.mux_session or self.sid
+end
+
 ---@return sidekick.cli.terminal.Cmd?
 ---@param create boolean
 function M:terminal(create)
@@ -92,9 +99,10 @@ end
 --- natively almost universally speak the SGR mouse protocol, and zellij
 --- forwards the bytes to the application untouched.
 ---@param direction "up"|"down"
-function M:scroll_input(direction)
+---@param count? integer wheel notches to send
+function M:scroll_input(direction, count)
   -- SGR mouse wheel: ESC[<64;x;yM up, ESC[<65;x;yM down (x/y are ignored for wheels)
-  local seq = direction == "up" and "\x1b[<64;10;5M" or "\x1b[<65;10;5M"
+  local seq = (direction == "up" and "\x1b[<64;10;5M" or "\x1b[<65;10;5M"):rep(count or 1)
   local bytes = {}
   for i = 1, #seq do
     bytes[#bytes + 1] = tostring(seq:byte(i))
