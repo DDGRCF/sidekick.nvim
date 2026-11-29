@@ -381,4 +381,12 @@ tmux 单会话内挤了 4 个 devin 进程 + zsh 里 1 个；手机端订阅了�
 **实证数据**：devin 终端=滚动区+固定页脚（非全屏重绘）；SQLite 只写完整段落（949字符单条）；
 loadDevinChain 200ms/轮的 CPU 灾难；devin acp 结构化模式存在（RPC 路径天然流式）。
 
-**待完成**：端到端真实验证（受控 probe 会话）、bridge 部署、APK、推送。
+**已验证并部署**（bridge 已上线运行）：
+- flock 竞争实测：同锁竞争者 exit=1 且进程体从未执行；持有期探测 active、退出后 free——内核级单写者成立
+- 提取器实测：真实 devin capture fixture（活动期提取状态行、静止期不产出）
+- 管线集成测试：渐进终端状态 → draft 递增、重复抑制、committed 关闭 draft 全链路
+- 修复 `ownerScore` recency 永不生效 bug（epoch 秒需 31bit，超过 1<<29 钳位；改为 4 秒粒度）
+- server 推至 `92cf50d`+，root 推至 `a847a96`；bridge 二进制已重启上线（relay 确认 connected）
+
+**注意**：flock 防护需 nvim 重载插件后生效；修复前已存在的重复 tmux 会话仍在跑——
+bridge 侧去重已对手机隐藏非属主并重路由输入，手动清理旧会话可彻底复原。
