@@ -488,6 +488,13 @@ describe("cli sessions", function()
     Terminal.start = old_start
     if ok then
       Session._attached[wrapper.id] = nil
+      -- the attach event is sticky in `sidekick.status`; detach again so the
+      -- wrapper does not leak into later summary assertions
+      vim.api.nvim_exec_autocmds("User", {
+        pattern = "SidekickCliDetach",
+        modeline = false,
+        data = { id = wrapper.id },
+      })
     end
     assert(ok, wrapper)
     assert.are.equal(1, prepared)
