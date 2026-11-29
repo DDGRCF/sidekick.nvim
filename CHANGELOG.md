@@ -26,6 +26,7 @@
 * **remote-server:** add opt-in real-binary smoke tests (`SIDEKICK_SMOKE_REAL=1`) for `devin acp`, `agy acp`, `pi --mode rpc`, `codex`, and `claude` handshake wiring — catches protocol drift in real agents that mocked tests cannot (zero model quota, handshake only)
 
 ### Bug Fixes
+- Android: drop the synthetic "思考中…/正在生成回复…" labels and the "本地正在输入…" pill — the model loading spinner already covers activity; genuine agent-reported statuses still display.
 - Remote sync: serialize Noise encrypt+write on both ends so concurrent streaming events can no longer corrupt the ordered cipher stream (root cause of frequent desync reconnects).
 - Remote sync: dispatch bridge frames concurrently with per-session ordering so a slow resume/history request no longer stalls every other RPC on the same phone connection.
 - Remote sync: make start/resume/open-in-nvim/handover idempotent via semantic operation keys with in-flight sharing so client retries after timeouts never duplicate execution.
