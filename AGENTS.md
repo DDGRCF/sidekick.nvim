@@ -27,3 +27,11 @@
 - `lua/sidekick/treesitter.lua` – treesitter helpers
 - `lua/sidekick/status.lua` – status integration
 - `tests/minit.lua` – test entry point
+
+## In-progress: native agent-event status detection (design agreed, bridge landed)
+
+Replace footer text-scraping with native lifecycle events. All 8 agents confirmed to have official channels (2026-05): claude/codex/grok/devin/agy hooks converge on Claude-Code-compatible events (`UserPromptSubmit`/`Stop`/`PermissionRequest`, JSON stdin); cursor statusLine pushes JSON on each update; pi/omp use sidekick-shipped extension `.events.jsonl`; grok also writes `~/.grok/sessions/**/events.jsonl` with `turn_*`/`permission_*`.
+
+Done: `scripts/sidekick-event-bridge` (verified) — appends hook stdin JSON to `stdpath(state)/sidekick/events/<tool>-<session_id>.jsonl`.
+
+Remaining, in order: (1) nvim events watcher + mapping into `cli/activity.lua` states (native wins, text markers become pure fallback); (2) pi consumer reusing extension events.jsonl (path via managed-session control file); (3) hook config injection per tool (`~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.grok/hooks/`, `.devin/hooks.v1.json` schema, `~/.gemini/config/hooks.json`, cursor `~/.cursor/cli-config.json` statusLine — note statusLine spawns per update and prints stdout, use a wrapper that bridges AND prints); (4) omp extension gains pi's events mechanism; (5) tests per adapter + CHANGELOG each step. Do not regress: boot-screen idle-footer suppression and the `_sidekick_working` gate on the quiet-output fallback (commit b76d4c3).
