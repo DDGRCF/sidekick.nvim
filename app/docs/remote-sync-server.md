@@ -180,6 +180,7 @@ bridge 侧调 `remote.lua --cleanup <sid>`（`Util.del_state`）回滚。
 - `STREAM_SCREEN`：每 `screen_idle_ms` `Capture` 一次，`fnv64(ansi)` 变了才发 `Screen{revision++}`；当订阅同时包含 `STREAM_MESSAGES` 且 `InputRequest{submit=true}` 触发生成周期时，`liveStreamState` 从清洗后的终端 delta 提取结构化文本并发 `SessionEvent.draft`（`StreamingDraft{active,text,model}`），直到正式助手消息落盘（`onCommittedMessage`）或回落至空闲提示符时结束。
 - `STREAM_MESSAGES`：见 §4 的 watcher；按 `seq` + `messageDigest`（SHA-256）推送新增及原位更新的 `Message`。若新会话初始 `conversation_id` 为空，自动轮询 `ListSessions`/`ListHistory` 绑定并发 `SessionEvent.updated`。
 - `updated`：state dir 变化（fsnotify）、会话延迟绑定 `conversation_id` 或 pane 消失时发 `SessionEvent.updated/closed`。
+- `STREAM_NOTIFY`（RPC 会话专属轻量流）：为后台通知监听者设计——保留 lifecycle（state/updated/requests/closed）与 config，但过滤 `Message` 正文与 ~25Hz 的 `StreamingDraft`；replay 从不可能的 max seq 开始（不重放历史正文），pending requests 与 config 快照仍随订阅建立即时重放，因此离线的手机重连后依然能收到错过的审批请求。Android 侧由 `SessionSubscriptionCoordinator` 统一管理订阅（UI content demand 与后台 notify demand 求并集），relay 上报的 bridge offline/online 转换会使该 bridge 的 applied 记录失效并触发重订阅——订阅随 Noise 会话死亡，不会因记录残留而静默丢失。
 
 ## 4. history 解析器（provider 存储格式）
 
