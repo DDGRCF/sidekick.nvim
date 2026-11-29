@@ -143,6 +143,15 @@ end
 ---@param event sidekick.cli.ActivityEvent
 ---@return sidekick.cli.ActivityStatus?
 local function adapter(terminal, event)
+  -- Native hook events (bridge-written) are authoritative; footer text
+  -- markers only fill in when no native channel exists for the session.
+  local conversation = terminal.conversation or (terminal.parent and terminal.parent.conversation)
+  if conversation and terminal.tool then
+    local ok_native, native = pcall(require("sidekick.cli.native_events").status, terminal.tool.name, conversation.id)
+    if ok_native and native then
+      return native
+    end
+  end
   local status = terminal.tool and terminal.tool.config and terminal.tool.config.status
   if type(status) ~= "function" then
     return
