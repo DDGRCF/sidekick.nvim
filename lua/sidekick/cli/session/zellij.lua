@@ -150,28 +150,26 @@ function M.sessions()
   return ret
 end
 
--- function M:dump()
---   do
---     -- sigh, another broken zellij feature
---     -- dump-screen doesn't include ansi escape sequences
---     -- just the raw text
---     return
---   end
---   local tmp = Config.state("zellij-dump.txt")
---   local ok = Util.exec({ "zellij", "-s", self.mux_session, "action", "dump-screen", "-f", tmp }, {
---     notify = true,
---   })
---   if not ok then
---     return
---   end
---   local f = io.open(tmp, "r")
---   if not f then
---     return
---   end
---   vim.fn.delete(tmp)
---   local content = f:read("*a")
---   f:close()
---   return content
--- end
+--- Dump the pane scrollback. Modern zellij (0.41+) preserves ANSI styling
+--- and dumps the full scrollback straight to stdout, which is on par with
+--- tmux capture-pane; older versions fall back to a plain-text dump.
+---@return string?
+function M:dump()
+  local attempts = {
+    { "zellij", "-s", self.mux_session, "action", "dump-screen", "--full", "--ansi" },
+    { "zellij", "-s", self.mux_session, "action", "dump-screen" },
+  }
+  for _, cmd in ipairs(attempts) do
+    local lines, ret = Util.exec(cmd, { notify = false })
+    if ret and #lines > 0 then
+      local max = Config.cli.mux.dump or 2000
+      if #lines > max then
+        lines = vim.list_slice(lines, #lines - max + 1)
+        ret = table.concat(lines, "\n")
+      end
+      return ret
+    end
+  end
+end
 
 return M

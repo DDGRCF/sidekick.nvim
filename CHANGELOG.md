@@ -26,6 +26,7 @@
 * **remote-server:** add opt-in real-binary smoke tests (`SIDEKICK_SMOKE_REAL=1`) for `devin acp`, `agy acp`, `pi --mode rpc`, `codex`, and `claude` handshake wiring — catches protocol drift in real agents that mocked tests cannot (zero model quota, handshake only)
 
 ### Bug Fixes
+- Android: keep intermediate assistant prose visible in the chat body in emission order instead of folding it into the collapsed work-log timeline, so partial answers no longer vanish mid-turn.
 - Android: drop the synthetic "思考中…/正在生成回复…" labels and the "本地正在输入…" pill — the model loading spinner already covers activity; genuine agent-reported statuses still display.
 - Remote sync: serialize Noise encrypt+write on both ends so concurrent streaming events can no longer corrupt the ordered cipher stream (root cause of frequent desync reconnects).
 - Remote sync: dispatch bridge frames concurrently with per-session ordering so a slow resume/history request no longer stalls every other RPC on the same phone connection.
@@ -85,6 +86,8 @@
 
 
 ### Bug Fixes
+
+* **cli:** fix mux scrollback being unavailable on zellij — revive the commented-out pane dump against modern zellij (`dump-screen --full --ansi` on 0.41+, verified 2554 scrollback lines with ANSI colors in ~27ms, on par with tmux `capture-pane`; plain-text fallback for older versions), so `<a-u>`/`<a-d>` scrolling and scrollback snapshots now work for zellij-backed agents whose tools do not scroll natively (omp/devin); note `Alt j/k` can never scroll in zellij — those are `MoveFocus` bindings and a no-op in single-pane layouts, use sidekick scroll keys or zellij `Ctrl+s` scroll mode
 
 * **cli:** incorrect range when on same row. Closes [#186](https://github.com/folke/sidekick.nvim/issues/186). Fixes [#184](https://github.com/folke/sidekick.nvim/issues/184) ([ff8ef47](https://github.com/folke/sidekick.nvim/commit/ff8ef479ff6b2f560cfbca0d8b4b8b4593969ab0))
 * **docs:** update Claude installation instructions ([#255](https://github.com/folke/sidekick.nvim/issues/255)) ([43c7a11](https://github.com/folke/sidekick.nvim/commit/43c7a11b397afc7cc3c14113a52811a0d32ef6bf))
