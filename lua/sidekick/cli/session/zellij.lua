@@ -182,6 +182,30 @@ function M.sessions()
   return ret
 end
 
+---@param cb fun(output?:string)
+function M:dump_async(cb)
+  if not self.mux_session then
+    return vim.schedule(cb)
+  end
+  vim.system(
+    { "zellij", "-s", self.mux_session, "action", "dump-screen", "--full", "--ansi" },
+    { text = true },
+    function(result)
+      vim.schedule(function()
+        if result.code ~= 0 or not result.stdout or result.stdout == "" then
+          return cb()
+        end
+        local lines = vim.split(result.stdout:gsub("\n$", ""), "\n")
+        local max = Config.cli.mux.dump or 2000
+        if #lines > max then
+          lines = vim.list_slice(lines, #lines - max + 1)
+        end
+        cb(table.concat(lines, "\n"))
+      end)
+    end
+  )
+end
+
 --- Dump the pane scrollback. Modern zellij (0.41+) preserves ANSI styling
 --- and dumps the full scrollback straight to stdout, which is on par with
 --- tmux capture-pane; older versions fall back to a plain-text dump.

@@ -454,3 +454,79 @@ describe("cli scrollback", function()
     assert.is_true(ok, err)
   end)
 end)
+
+describe("cli scrollback live refresh", function()
+  it("ignores mouse clicks on the winbar chrome", function()
+    local win = vim.api.nvim_get_current_win()
+    vim.wo[win].winbar = "tabs"
+    local Scrollback2 = require("sidekick.cli.scrollback")
+    assert.is_true(Scrollback2.is_window_chrome(win, 1))
+    assert.is_false(Scrollback2.is_window_chrome(win, 2))
+    vim.wo[win].winbar = ""
+    assert.is_false(Scrollback2.is_window_chrome(win, 1))
+    assert.is_false(Scrollback2.is_window_chrome(0, 1))
+    -- invalid windows are not chrome
+    assert.is_false(Scrollback2.is_window_chrome(99999, 1))
+  end)
+
+  it("re-renders the snapshot when the dump changes", function()
+    local win = vim.api.nvim_get_current_win()
+    local source = vim.api.nvim_get_current_buf()
+    local text = "line one\nline two"
+    local terminal = {
+      parent = {
+        dump = function()
+          return text
+        end,
+      },
+      is_open = function()
+        return true
+      end,
+      window = function()
+        return win
+      end,
+      bo = function() end,
+      keys = function() end,
+      dump_async = function(_, cb)
+        cb(text)
+      end,
+    }
+    local scrollback = setmetatable({
+      terminal = function()
+        return terminal
+      end,
+    }, Scrollback)
+
+    local ok, err = xpcall(function()
+      scrollback:open()
+      local first_buf = scrollback.buf
+      assert.are.equal("line one\nline two", scrollback.fed)
+
+      -- unchanged output keeps the existing buffer
+      scrollback:refresh()
+      vim.wait(200, function()
+        return scrollback._refreshing == false
+      end)
+      assert.are.equal(first_buf, scrollback.buf)
+
+      -- new output re-renders into a fresh buffer
+      text = "line one\nline two\nline three"
+      scrollback:refresh()
+      vim.wait(500, function()
+        return scrollback.buf ~= first_buf
+      end)
+      assert.are_not.equal(first_buf, scrollback.buf)
+      assert.are.equal("line one\nline two\nline three", scrollback.fed)
+    end, debug.traceback)
+
+    if vim.api.nvim_win_is_valid(win) and vim.api.nvim_buf_is_valid(source) then
+      vim.api.nvim_win_set_buf(win, source)
+    end
+    for _, b in ipairs({ scrollback.buf }) do
+      if b and vim.api.nvim_buf_is_valid(b) then
+        vim.api.nvim_buf_delete(b, { force = true })
+      end
+    end
+    assert.is_true(ok, err)
+  end)
+end)

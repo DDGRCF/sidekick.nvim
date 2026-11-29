@@ -16,6 +16,55 @@ M.scrollbacks = setmetatable({}, {
   __mode = "v", -- weak values
 })
 
+-- Interval for refreshing an open scrollback snapshot with new agent output.
+local REFRESH_INTERVAL = 400
+
+---@type uv.uv_timer_t?
+local refresh_timer
+
+local function any_open()
+  for _, sb in pairs(M.scrollbacks) do
+    if sb and sb:is_open() then
+      return true
+    end
+  end
+  return false
+end
+
+local function ensure_timer()
+  if refresh_timer or not any_open() then
+    return
+  end
+  refresh_timer = assert(vim.uv.new_timer())
+  refresh_timer:start(
+    REFRESH_INTERVAL,
+    REFRESH_INTERVAL,
+    vim.schedule_wrap(function()
+      if not any_open() then
+        if refresh_timer and not refresh_timer:is_closing() then
+          refresh_timer:stop()
+          refresh_timer:close()
+        end
+        refresh_timer = nil
+        return
+      end
+      for _, sb in pairs(M.scrollbacks) do
+        if sb and sb:is_open() then
+          sb:refresh()
+        end
+      end
+    end)
+  )
+end
+
+--- Whether the mouse position is on a window's chrome rather than its text
+--- area. The winbar row of a panel window holds the session tabs: replacing
+--- the buffer mid-click would swallow the click before its winbar handler
+--- runs, so a first click in terminal mode never switched tabs.
+function M.is_window_chrome(winid, winrow)
+  return winid ~= 0 and vim.api.nvim_win_is_valid(winid) and vim.wo[winid].winbar ~= "" and winrow == 1
+end
+
 local MOUSE_SCROLL_UP = vim.keycode("<ScrollWheelUp>")
 local MOUSE_SCROLL_DOWN = vim.keycode("<ScrollWheelDown>")
 local MOUSE_CLICK = vim.keycode("<LeftMouse>")
@@ -35,6 +84,9 @@ vim.on_key(function(key, typed)
     return
   end
   local info = vim.fn.getmousepos()
+  if M.is_window_chrome(info.winid, info.winrow) then
+    return
+  end
   local session_id = vim.w[info.winid].sidekick_session_id
   local sb = session_id and M.scrollbacks[session_id]
   if sb then
@@ -128,7 +180,8 @@ function M:is_focused()
 end
 
 ---@param win_pos? sidekick.Pos
-function M:open(win_pos)
+---@param text? string prefetched dump, used by refresh() to stay async
+function M:open(win_pos, text)
   local terminal = self.terminal()
   local win = terminal and terminal:window()
   if not (terminal and win) then
@@ -137,7 +190,8 @@ function M:open(win_pos)
 
   self.cursor = vim.api.nvim_win_get_cursor(win)
 
-  local text = (terminal.dump and terminal:dump())
+  text = text
+    or (terminal.dump and terminal:dump())
     or (terminal.parent and terminal.parent.dump and terminal.parent:dump())
     or nil
   if not text then
@@ -147,6 +201,7 @@ function M:open(win_pos)
 
   -- proper scrollback support
   text = text:gsub("\n$", "")
+  self.fed = text
   self.buf = vim.api.nvim_create_buf(false, true)
   terminal:bo(self.buf)
   vim.bo[self.buf].bufhidden = "wipe"
@@ -160,6 +215,62 @@ function M:open(win_pos)
   refresh_terminal_buffer(self.buf)
 
   self:scroll(win_pos)
+  ensure_timer()
+end
+
+--- Re-render the snapshot when the agent produced new output. Appends and
+--- spinner rewrites are reflected while the user reads history; the viewport
+--- is only moved when the user was already following the bottom.
+function M:refresh()
+  if self._refreshing or not self:is_open() or self.closing then
+    return
+  end
+  -- don't yank the buffer away mid visual selection or command-line edit
+  local mode = vim.fn.mode(true)
+  if mode:find("^[vV]") or mode:find("^c") then
+    return
+  end
+  local terminal = self.terminal()
+  if not (terminal and terminal:is_open()) then
+    return
+  end
+  if terminal.editor_active and terminal:editor_active() then
+    return
+  end
+  if type(terminal.dump_async) ~= "function" then
+    return
+  end
+  self._refreshing = true
+  terminal:dump_async(function(out)
+    self._refreshing = false
+    if not (out and self:is_open()) then
+      return
+    end
+    out = out:gsub("\n$", "")
+    if out == self.fed then
+      return
+    end
+    local win = terminal:window()
+    local buf = self.buf
+    if not (win and buf and vim.api.nvim_buf_is_valid(buf)) then
+      return
+    end
+    local view, at_bottom
+    pcall(vim.api.nvim_win_call, win, function()
+      view = vim.fn.winsaveview()
+      local height = vim.api.nvim_win_get_height(win)
+      at_bottom = view.topline + height - 1 >= vim.api.nvim_buf_line_count(buf)
+    end)
+    self:open(nil, out)
+    if view and not at_bottom and self:is_open() then
+      pcall(vim.api.nvim_win_call, win, function()
+        local count = vim.api.nvim_buf_line_count(self.buf)
+        view.lnum = math.min(view.lnum, count)
+        view.topline = math.min(view.topline, count)
+        vim.fn.winrestview(view)
+      end)
+    end
+  end)
 end
 
 function M:close()

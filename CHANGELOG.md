@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- CLI: live-refresh open scrollback snapshots with new agent output (async mux/nvim re-dump every 400ms), preserving the reading position unless already following the bottom.
 
 * **cli:** add a native agent-event watcher (`sidekick.cli.native_events`) — incrementally watch and parse bridge-written hook JSONL, map Claude-compatible, Pi/OMP sideband, and grok `turn_*`/`permission_*` lifecycle events into activity states, dispatch them live to matching terminals (including mux parent conversations), and give them precedence over footer markers; submitting input invalidates pre-submit hook state so a stale `Stop` cannot race a new turn, native sessions bypass the quiet-output fallback, and terminal process exit still wins over sticky hook state
 * **cli:** consume Pi/OMP managed-session sideband `.events.jsonl` files through the native watcher — files are registered from the managed control path, dynamically rebound to the real provider session id on `session_start`, and OMP now emits the same lifecycle-only sideband events as Pi
@@ -32,6 +33,7 @@
 * **remote-server:** harden bridge credential rotation against the permanent-offline failure mode — proactive refresh every few minutes independent of the websocket lifecycle (access tokens live 15min while connections live days, so reactive-only refresh let the on-disk token go stale), single-flighted rotations, adoption of newer on-disk credentials written by sibling CLI processes, and a 10-minute backoff once the server reports replay/revocation instead of hammering `/auth/token/refresh` every 2s; previously one lost rotation + a reboot replayed a consumed token, the server's family-revocation anti-theft measure nuked the whole chain, and the bridge went offline until manual database surgery
 
 ### Bug Fixes
+- CLI: fix panel tab clicks being swallowed in terminal mode — the scrollback mouse watcher opened the snapshot on winbar clicks, replacing the buffer mid-click, so only the second click switched tabs.
 - CLI: make agent scrolling work for sessions sidekick creates in mux: zellij sessions record their session name up front (every `zellij -s` scroll/dump call was addressed to `nil` and failed), tmux enters copy mode before `halfpage-up/down` (`send-keys -X` fails outside copy mode), and one keypress now sends three wheel notches to natively scrolling agents.
 - CLI: stop re-running resume preparation on the mux wrapper command, which appended OMP's `--extension`/`--sidekick-session-file` flags after tmux `set-option` and kept OMP from starting in tmux or zellij mux.
 - Android: keep intermediate assistant prose visible in the chat body in emission order instead of folding it into the collapsed work-log timeline, so partial answers no longer vanish mid-turn.
