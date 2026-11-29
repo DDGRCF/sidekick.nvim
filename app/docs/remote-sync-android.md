@@ -228,3 +228,12 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
 - agy 结构化历史已在 Go bridge 落地（`conversation_summaries.db` + `brain/<uuid>/.system_generated/logs/transcript.jsonl`），App 侧已切换为统一 Chat 单视图（Terminal tab 已删除）。
 - **后续（Tier B 超大媒体扩展）**：>16 MiB 超大视频加密 Blob 中继断点续传（`BlobPointer`）、移动端直接录制 Opus 语音条与 Media3 高级自定义控制。
 - 多 bridge 并存时的快速切换 UI；session 搜索（Room FTS）。
+
+## 可靠性与并发约定（第二轮架构改造）
+
+- `RelaySocketManager` 发送路径以写锁将「加密 + websocket 写出」原子化，与 Go 端对称（总纲 §8.1）。
+- 收到 relay `{error:"peer_offline"}` 控制帧时：所有 inflight RPC 立即失败、pending 握手清理、
+  bridge 标记 offline（总纲 §8.5）。
+- 普通 resume 的 `StartSessionRequest.attach_existing=true`（有存活属主则挂载而非重复启动）；
+  takeover 流程保持 false 以强制新 RPC runtime（总纲 §8.4）。
+- mux/zellij 会话无结构化模型配置通道，模型切换入口对非 RPC 会话显示「先原生接管」。

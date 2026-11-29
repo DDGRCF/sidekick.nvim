@@ -360,7 +360,7 @@ migrations 在 `store/migrations/0001_init.sql` 起按序，`BEGIN IMMEDIATE` �
   **v1 用 binary WS frame：前 16B `to_device_id`，余下为 E2E 密文**）。
 - 路由：目标必须同 `user_id`、kind 互补（phone↔bridge）、未吊销、在线；否则 close code 4404。
 - relay **不缓存** E2E 帧；对端不在线立即回 `{error:"peer_offline"}` 给发送方。
-- ping/pong：relay 每 30s ping，10s 无 pong 判死并广播 `updated`（离线）给已配对端。
+- ping/pong：relay 默认每 20s ping，25s 无 pong 判死并广播 `updated`（离线）给已配对端；ping 等待与普通数据写出分离，移动端短暂卡顿不会阻塞已排队 E2E 帧。
 - 吊销生效：删 device 时主动 close 其 socket 并通知对端。
 
 ### 5.5 设备标识与 enroll/pairing（relay 侧）
@@ -445,6 +445,10 @@ GET /admin/ui/login/  →  /auth/github/start?redirect_uri=https://<domain>/admi
   KK 握手后校验 `remote_static == pinned`，不匹配 → 断开 + audit `pin_mismatch`。
 - psk：`crypto/rand` 32B，内存持有，首次成功 handshake 或 enroll 过期即清零。
 - 重连：指数退避 1s→2s→…→60s，±20% jitter；每次新连接重做一次 handshake（新会话密钥）。
+- 写入串行化：`writeMu` 将「EncryptFrame + websocket 写出」合并为原子区段——nonce 分配
+  顺序必须等于线上顺序，否则有序 AEAD 流永久 desync（总纲 §8.1）。
+- 帧分发：解密串行、处理并发，按 ordering key 保序（总纲 §8.2）；变更操作经 operation
+  registry 幂等（总纲 §8.3）；resume 经实时 ownership 解析去重（总纲 §8.4）。
 - `presence`：bridge 检测 pane 输入（capture diff/键盘事件不可得 → 用"非本端输入引起的屏变"近似）
   发 `Presence{LOCAL}`；phone 端输入框活跃发 `REMOTE`。
 

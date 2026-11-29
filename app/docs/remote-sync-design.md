@@ -238,6 +238,81 @@ sidekick.nvim/                       主仓库（nvim 插件 + 文档）
 - 每阶段完成 → 更新本文档状态行 + 子文档验收清单勾选。
 - commit 风格：`feat|fix|chore|docs(remote|bridge|relay|proto|android): ...`。
 
+## 8. 运行时可靠性与并发架构（第二轮架构改造）
+
+针对线上暴露的 Timeout、重复会话、串话问题，本轮在四个层面做了架构性修复。
+
+### 8.1 Noise 写入串行化（desync 根因修复）
+
+Noise transport 是有序 AEAD 流：nonce 在加密时单调分配，密文必须以相同顺序到达对端。
+原实现中 `EncryptFrame` 在会话锁内分配 nonce，但 websocket 写出在锁外——并发的
+`SendFrame`（RPC 响应 + 流式事件 + 媒体分片）会使 chunk 乱序上线，永久损坏流并迫使重连。
+现两端（Go `relayclient` 与 Android `RelaySocketManager`）都以专用写锁将「加密 + 写出」
+合并为一个原子区段，保证 nonce 顺序 == 线上顺序。relay 转发层本身按连接串行转发，不引入乱序。
+
+### 8.2 bridge Frame 并发分发
+
+bridge 原先把同一手机连接上的所有帧在 read loop 里串行处理：一个慢请求（resume、history
+扫描）会阻塞后续全部输入与订阅，是手机端随机 RPC timeout 的核心原因。现解密仍保持串行
+（nonce 有序性要求），解密后的帧按 ordering key 分发：
+
+- 会话操作帧：`sess\x00<session_id>` —— 同会话保序、跨会话并发；
+- `StartSession`：按目标 `(tool, cwd, resume_conv)` 保序（与幂等键对齐）；
+- `UploadMedia`：按 `upload_id` 保序（offset/data/eof 分片必须有序）；
+- Hello/ListSessions/GetMessages 等无 key 帧：完全并发。
+
+处理器内嵌 panic recovery，异常以 Error 帧回应而不拖垮分发循环。
+
+### 8.3 操作幂等（operation registry）
+
+客户端 RPC 超时后重试是常态，Start/Resume/OpenInNvim/Handover 这类变更操作必须幂等。
+采用**语义键**而非客户端 operation id：服务器从请求参数推导操作的逻辑身份
+（如 `start-resume\x00<tool>\x00<cwd>\x00<conv>`），无需客户端配合即可覆盖旧版本。
+
+- in-flight 共享：并发相同键只执行一次，其余调用者等待同一结果；
+- 成功结果按 TTL 缓存（resume 2min，OpenInNvim 2min），失败不缓存；
+- `OpenInNvim` 的 `Opened=false`（如 nvim 未运行）只共享 in-flight、不缓存——
+  否则用户打开 nvim 后重试仍拿到缓存的失败；
+- 会话终止时按 session id 使缓存失效。
+
+### 8.4 conversation ownership（实时派生，非 lease 表）
+
+同一 conversation 可能同时存在 mux 窗口、RPC runtime、history 记录等多个载体。
+曾考虑存储式 lease 表，但 lease 会过期、需续期，过期即重现重复 resume——
+故采用**决策时实时扫描**的所有权解析（`findConversationOwner`）：
+
+1. RPC runtime：agent 握手时自报的 conversation id（最强权威）；
+2. mux 会话：仅经 nvim 持久化 state 的 conversation 绑定匹配，绝不按活跃度猜测
+   （猜测正是此前串话的根因）。
+
+`StartSessionRequest.attach_existing`（proto 新增字段）控制行为：手机端普通 resume
+置 true——若会话已有任意后端的存活属主则直接挂载而非重复启动；takeover 流程故意置 false，
+以强制并行启动新的 RPC runtime。此前 runtime 层与 nvim mux 层的 resume 去重也已补齐
+（in-flight 跟踪、父会话识别、强制发现刷新）。
+
+### 8.5 peer offline 快速失败
+
+relay 对不在线对端立即回 `{error:"peer_offline"}`；Android 现解析该控制帧并使所有
+inflight RPC 立即失败（而非傻等 60s 超时），同时标记 bridge offline 让 UI 停止提供操作，
+并清理 pending 握手。relay 的 ping/pong 等待与数据写出已拆分为独立 goroutine——
+手机短暂卡顿不再阻塞已排队数据最长 25s。
+
+### 8.6 history 内存模型（已分析，重写延后）
+
+**现状**：resume 时将 canonical history 全量分页读入内存，live 消息接续 canonical seq。
+手机端回填依赖 `GetMessages` 分页入本地 Room DB（不依赖订阅重放）。
+
+**已知限制**：长会话 resume 启动成本与内存随历史线性增长。
+
+**延后原因**：正确重写需要 5 个 provider parser 的 seq 索引化（支持按范围/倒序读取），
+而廉价方案（内存封顶+淘汰）存在真实数据丢失风险——devin 的 canonical history 是 SQLite
+且 flush 时机不明，淘汰窗口可能先于文件镜像丢消息。在缺乏症状的成长期不引入此风险。
+
+**未来重写方案草图**：parser 层增加 `Count/LastSeq` 与范围读取；runtime 内存只保存
+live 增量（以 canonical last seq 为 seq 起点）；`GetMessages` 按 floor 路由——
+`after_seq` 低于内存下界走文件分页，否则走内存 tail；订阅重放遇到低于下界的 afterSeq
+时发 reset 让客户端走文件回填。
+
 ## 附录 A：关键术语
 
 - **sid**：sidekick session id = mux session 名，`"<tool> <hash>[ <iid>]"`。

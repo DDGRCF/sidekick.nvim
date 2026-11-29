@@ -112,6 +112,7 @@ describe("cli remote_bridge", function()
         cb()
       end
       Session._attached = {}
+      RemoteBridge._opening = {}
       Session.sessions = function()
         return {}
       end
@@ -155,6 +156,7 @@ describe("cli remote_bridge", function()
       Session.new = orig.new
       Util.error = orig.error
       Session._attached = orig.attached
+      RemoteBridge._opening = {}
     end)
 
     it("attaches a live mux session with matching conversation instead of spawning", function()
@@ -194,7 +196,7 @@ describe("cli remote_bridge", function()
       assert.are.equal("new-session", calls.attach[1].id)
     end)
 
-    it("skips mux sessions that are already attached", function()
+    it("attaches an already attached mux session after capturing its conversation", function()
       local mux_sess = { id = "tmux 1", tool = { name = "codex" } }
       Session._attached = { ["tmux 1"] = mux_sess }
       Session.sessions = function()
@@ -204,7 +206,16 @@ describe("cli remote_bridge", function()
         return { id = "conv-1" }
       end
       RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.are.equal(0, calls.new)
+      assert.are.equal(1, #calls.attach)
+      assert.are.equal(mux_sess, calls.attach[1])
+    end)
+
+    it("reuses an in-flight resume instead of spawning a duplicate", function()
+      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
       assert.are.equal(1, calls.new)
+      assert.are.equal(2, #calls.attach)
     end)
 
     it("blocks the duplicate spawn when the provider reports an active writer", function()

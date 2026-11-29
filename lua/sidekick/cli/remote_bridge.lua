@@ -6,6 +6,8 @@ local Util = require("sidekick.util")
 
 local M = { did_setup = false }
 
+M._opening = {} ---@type table<string,{started:number,session?:sidekick.cli.Session}>
+
 local SEVERITY_NAMES = {
   [vim.diagnostic.severity.ERROR] = "error",
   [vim.diagnostic.severity.WARN] = "warn",
@@ -242,28 +244,70 @@ function M.open_conversation(opts)
 
   vim.schedule(function()
     if conv_id ~= "" then
+      local opening_key = tool.name .. "\0" .. conv_id
+      local opening = M._opening[opening_key]
+      if opening then
+        if opening.session then
+          State.attach(State.get_state(opening.session), { show = true, focus = true, cwd = cwd })
+        else
+          Util.info(
+            ("CLI tool `%s` is already opening this conversation; not starting a duplicate resume"):format(tool.name)
+          )
+        end
+        return
+      end
+
+      local function conv_matches(sess)
+        if not sess then
+          return false
+        end
+        local scid = sess.conversation and sess.conversation.id
+        if scid == conv_id then
+          return true
+        end
+        if scid == nil then
+          local live = Resume.capture(sess)
+          scid = live and live.id or nil
+          if scid == conv_id then
+            pcall(Session.set_conversation, sess, live)
+            return true
+          end
+        end
+        return false
+      end
+
       for _, s in pairs(Session._attached) do
-        local scid = s.conversation and s.conversation.id
-        if s.tool and s.tool.name == tool.name and (scid == conv_id or (opts.sid and s.id == opts.sid)) then
-          State.attach(State.get_state(s), { show = true, focus = true, cwd = cwd })
-          return
+        if s.tool and s.tool.name == tool.name then
+          if
+            conv_matches(s)
+            or conv_matches(s.parent)
+            or (opts.sid and (s.id == opts.sid or (s.parent and s.parent.id == opts.sid)))
+          then
+            State.attach(State.get_state(s), { show = true, focus = true, cwd = cwd })
+            return
+          end
         end
       end
       -- A tmux/zellij pane can keep the provider process alive without an
       -- attached terminal. Attach it instead of spawning a second `resume`
       -- for the same conversation, which would conflict with the live
       -- writer or fork the transcript.
-      for _, s in ipairs(Session.sessions()) do
-        if s.tool and s.tool.name == tool.name and not Session._attached[s.id] then
-          local scid = s.conversation and s.conversation.id
-          if scid ~= conv_id then
-            local live = Resume.capture(s)
-            scid = live and live.id or nil
-          end
-          if scid == conv_id then
-            State.attach(State.get_state(s), { show = true, focus = true, cwd = cwd })
-            return
-          end
+      local attached_mux = {} ---@type table<string,boolean>
+      for _, a in pairs(Session._attached) do
+        if a.parent and a.parent.id then
+          attached_mux[a.parent.id] = true
+        end
+        if a.mux_session then
+          attached_mux[a.mux_session] = true
+        end
+        if a.id then
+          attached_mux[a.id] = true
+        end
+      end
+      for _, s in ipairs(Session.sessions({ refresh = true })) do
+        if s.tool and s.tool.name == tool.name and not attached_mux[s.id] and conv_matches(s) then
+          State.attach(State.get_state(s), { show = true, focus = true, cwd = cwd })
+          return
         end
       end
       local conv = { id = conv_id, provider = tool.name, resumable = true }
@@ -297,6 +341,8 @@ function M.open_conversation(opts)
           env = type(env) == "table" and vim.tbl_extend("force", vim.deepcopy(tool.env or {}), env) or tool.env,
         })
       end
+      local entry = { started = vim.uv.now() }
+      M._opening[opening_key] = entry
       local sess = Session.new({
         tool = effective_tool,
         cwd = cwd,
@@ -304,6 +350,12 @@ function M.open_conversation(opts)
         title = type(opts.title) == "string" and opts.title ~= "" and opts.title or nil,
         skip_resume_prepare = true,
       })
+      entry.session = sess
+      vim.defer_fn(function()
+        if M._opening[opening_key] == entry then
+          M._opening[opening_key] = nil
+        end
+      end, 10000)
       State.attach(State.get_state(sess), { show = true, focus = true, cwd = cwd })
       return
     end
