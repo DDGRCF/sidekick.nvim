@@ -33,6 +33,8 @@
 * **remote-server:** harden bridge credential rotation against the permanent-offline failure mode — proactive refresh every few minutes independent of the websocket lifecycle (access tokens live 15min while connections live days, so reactive-only refresh let the on-disk token go stale), single-flighted rotations, adoption of newer on-disk credentials written by sibling CLI processes, and a 10-minute backoff once the server reports replay/revocation instead of hammering `/auth/token/refresh` every 2s; previously one lost rotation + a reboot replayed a consumed token, the server's family-revocation anti-theft measure nuked the whole chain, and the bridge went offline until manual database surgery
 
 ### Bug Fixes
+- add opt-in scroll diagnostics (`SIDEKICK_SCROLL_DEBUG=1`) logging the full scroll dispatch chain to `stdpath("state")/sidekick-scroll.log`
+
 - CLI: fix panel tab clicks being swallowed in terminal mode — the scrollback mouse watcher opened the snapshot on winbar clicks, replacing the buffer mid-click, so only the second click switched tabs.
 - CLI: make agent scrolling work for sessions sidekick creates in mux: zellij sessions record their session name up front (every `zellij -s` scroll/dump call was addressed to `nil` and failed), tmux enters copy mode before `halfpage-up/down` (`send-keys -X` fails outside copy mode), and one keypress now sends three wheel notches to natively scrolling agents.
 - CLI: stop re-running resume preparation on the mux wrapper command, which appended OMP's `--extension`/`--sidekick-session-file` flags after tmux `set-option` and kept OMP from starting in tmux or zellij mux.

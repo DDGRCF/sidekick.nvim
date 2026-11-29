@@ -101,6 +101,9 @@ end
 ---@param direction "up"|"down"
 ---@param count? integer wheel notches to send
 function M:scroll_input(direction, count)
+  require("sidekick.cli.scroll_debug").log(
+    ("  zellij scroll_input dir=%s count=%s session=%s"):format(direction, tostring(count), tostring(self.mux_session))
+  )
   -- SGR mouse wheel: ESC[<64;x;yM up, ESC[<65;x;yM down (x/y are ignored for wheels)
   local seq = (direction == "up" and "\x1b[<64;10;5M" or "\x1b[<65;10;5M"):rep(count or 1)
   local bytes = {}
@@ -116,6 +119,9 @@ end
 --- terminal mode: the attach client repaints the scrolled viewport live.
 ---@param direction "up"|"down"
 function M:scroll(direction)
+  require("sidekick.cli.scroll_debug").log(
+    ("  zellij mux scroll dir=%s session=%s"):format(direction, tostring(self.mux_session))
+  )
   local action = direction == "up" and "half-page-scroll-up" or "half-page-scroll-down"
   return Util.exec({ "zellij", "-s", self.mux_session, "action", action }, { notify = false }) ~= nil
 end

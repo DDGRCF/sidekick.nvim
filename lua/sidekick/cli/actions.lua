@@ -174,21 +174,39 @@ local function scroll(t, delta)
   -- lives in the multiplexer rather than the nvim buffer (zellij/tmux render
   -- in the alternate screen), so buffer scrolling cannot reach it. This also
   -- covers agents that scroll natively — no terminal-mode exit needed.
+  local dlog = require("sidekick.cli.scroll_debug")
   local parent = t.parent
   local dir = delta < 0 and "up" or "down"
+  dlog.log(
+    ("scroll %s tool=%s mode=%s parent=%s native=%s"):format(
+      dir,
+      t.tool and t.tool.name or "?",
+      vim.fn.mode(true),
+      parent and parent.backend or "none",
+      t.tool and tostring(t.tool.native_scroll) or "?"
+    )
+  )
   -- Agents that scroll natively live in the alternate screen, where no mux
   -- scrollback exists by definition — the only way to scroll them is feeding
   -- synthetic wheel input they can act on. Inline-rendered agents keep real
   -- scrollback in the multiplexer, scrolled through the mux's own layer.
   if parent then
     if t.tool and t.tool.native_scroll and type(parent.scroll_input) == "function" then
-      if parent:scroll_input(dir, math.abs(delta)) then
+      local ok = parent:scroll_input(dir, math.abs(delta))
+      dlog.log(("  scroll_input(%s,%d)=%s"):format(dir, math.abs(delta), tostring(ok)))
+      if ok then
         return
       end
     end
-    if type(parent.scroll) == "function" and parent:scroll(dir) then
-      return
+    if type(parent.scroll) == "function" then
+      local ok = parent:scroll(dir)
+      dlog.log(("  scroll(%s)=%s"):format(dir, tostring(ok)))
+      if ok then
+        return
+      end
     end
+  else
+    dlog.log("  no parent — buffer fallback")
   end
   if vim.fn.mode(true) == "t" then
     vim.cmd.stopinsert()

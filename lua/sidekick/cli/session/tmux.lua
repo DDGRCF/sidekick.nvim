@@ -186,6 +186,14 @@ end
 ---@param count? integer wheel notches to send
 function M:scroll_input(direction, count)
   local pane = self:pane_id()
+  require("sidekick.cli.scroll_debug").log(
+    ("  tmux scroll_input dir=%s count=%s pane=%s session=%s"):format(
+      direction,
+      tostring(count),
+      tostring(pane),
+      tostring(self.mux_session)
+    )
+  )
   if not pane then
     return false
   end
@@ -202,6 +210,13 @@ end
 --- `-e` leaves copy mode again once scrolled back to the bottom.
 ---@param direction "up"|"down"
 function M:scroll(direction)
+  require("sidekick.cli.scroll_debug").log(
+    ("  tmux mux scroll dir=%s pane=%s session=%s"):format(
+      direction,
+      tostring(self.tmux_pane_id),
+      tostring(self.mux_session)
+    )
+  )
   local pane = self:pane_id()
   if not pane then
     return false
