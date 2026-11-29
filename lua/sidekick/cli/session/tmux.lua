@@ -181,6 +181,18 @@ function M:pane_id()
   return self.tmux_pane_id
 end
 
+--- Scroll the pane through tmux copy mode. copy-mode commands sent via
+--- send-keys -X enter copy mode implicitly and scroll the live viewport.
+---@param direction "up"|"down"
+function M:scroll(direction)
+  local pane = self:pane_id()
+  if not pane then
+    return false
+  end
+  local cmd = direction == "up" and "halfpage-up" or "halfpage-down"
+  return Util.exec({ "tmux", "send-keys", "-t", pane, "-X", cmd }, { notify = false }) ~= nil
+end
+
 ---Send text to a tmux pane
 function M:send(text)
   local function send()

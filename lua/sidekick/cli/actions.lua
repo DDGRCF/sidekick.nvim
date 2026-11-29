@@ -170,6 +170,14 @@ M.nav_right = nav("l")
 ---@param t sidekick.cli.Terminal
 ---@param delta integer positive scrolls down
 local function scroll(t, delta)
+  -- Mux-backed terminals scroll through the mux's own layer: the scrollback
+  -- lives in the multiplexer rather than the nvim buffer (zellij/tmux render
+  -- in the alternate screen), so buffer scrolling cannot reach it. This also
+  -- covers agents that scroll natively — no terminal-mode exit needed.
+  local parent = t.parent
+  if parent and type(parent.scroll) == "function" and parent:scroll(delta < 0 and "up" or "down") then
+    return
+  end
   if vim.fn.mode(true) == "t" then
     vim.cmd.stopinsert()
   end

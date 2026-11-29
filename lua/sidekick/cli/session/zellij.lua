@@ -88,6 +88,15 @@ function M:attach()
   return self:terminal(false)
 end
 
+--- Scroll the pane through zellij's own scroll layer. Works uniformly for
+--- every agent regardless of how it renders, and the user never leaves
+--- terminal mode: the attach client repaints the scrolled viewport live.
+---@param direction "up"|"down"
+function M:scroll(direction)
+  local action = direction == "up" and "half-page-scroll-up" or "half-page-scroll-down"
+  return Util.exec({ "zellij", "-s", self.mux_session, "action", action }, { notify = false }) ~= nil
+end
+
 function M.sessions()
   local sessions = Util.exec({ "zellij", "list-sessions", "-ns" }, { notify = false }) or {}
   local ret = {} ---@type sidekick.cli.session.State[]
