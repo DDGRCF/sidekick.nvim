@@ -38,6 +38,7 @@
 | 后台 | `androidx.work:work-*` | **2.12.0**（09-23） | + ForegroundService 前台保活 WSS；推送见 §10 |
 | Noise | `org.bouncycastle:bcprov-jdk18on` + 纯 Kotlin 状态机 | **1.87** | 见 §4，已通过 `flynn/noise` `interop_vectors.json` 字节级互操作验证 |
 | JSON | `org.jetbrains.kotlinx:kotlinx-serialization-json` | 随 Kotlin 插件最新 | REST 响应、enroll 载荷 |
+| Markdown | `org.jetbrains:markdown` | **0.7.18**（10-15） | 只取 GFM AST（`GFMFlavourDescriptor` + `MarkdownParser`，`assertionsEnabled=false` 容错半流式输入），渲染仍是 `ui/MarkdownContent` 自研 Compose 层，见 `ui/MarkdownAst.kt`；换渲染库会丢掉现有字号/表格/代码卡规格，故不引入 |
 | 测试 | JUnit + Robolectric + Compose UI test | 最新 | `core/*` 纯 JVM 模块可脱离 Android 测 |
 
 ## 2. 模块布局
