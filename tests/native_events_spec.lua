@@ -144,7 +144,9 @@ describe("cli native events", function()
     assert.is_true(vim.wait(1000, function()
       return t.status == "done"
     end, 10))
-    assert.is_true(t._sidekick_working)
+    -- A finished turn clears the working phase so later repaints cannot flip
+    -- the agent back to `working`.
+    assert.is_false(t._sidekick_working)
   end)
 
   it("matches mux terminals through the parent conversation", function()
@@ -221,6 +223,36 @@ describe("cli native events", function()
     fd:write(vim.json.encode({ type = "agent_settled" }) .. "\n")
     fd:close()
     Native.scan(true)
+    assert.are.equal("done", t.status)
+  end)
+
+  it("resolves a resumed Pi sideband file by the launched conversation id", function()
+    -- `pi --session-id <launched>` may resume an existing provider session, so
+    -- its sideband rows rebind to a different session id. The terminal keeps
+    -- the launched conversation id, and must still resolve the same file
+    -- rather than falling through to the quiet-output fallback.
+    local launched = "pi-resumed-launch"
+    local active = "pi-resumed-active"
+    local control = vim.fs.joinpath(dir, "resume.json")
+    local events = vim.fs.joinpath(dir, "resume.events.jsonl")
+    local key = Native.key("pi", launched)
+    assert.is_true(Native.watch_file("pi", key, events))
+
+    local fd = assert(io.open(events, "a"))
+    fd:write(vim.json.encode({ type = "session_start", id = active }) .. "\n")
+    fd:write(vim.json.encode({ type = "agent_settled" }) .. "\n")
+    fd:close()
+    Native.scan(false)
+
+    assert.are.equal("done", Native.status("pi", launched))
+    assert.are.equal("done", Native.status("pi", active))
+
+    local t = terminal({ tool = "pi", conversation = launched })
+    t.conversation.data = { control = control }
+    t.tool.config.status = function()
+      return "working"
+    end
+    Activity.output(t, "a footer repaint")
     assert.are.equal("done", t.status)
   end)
 

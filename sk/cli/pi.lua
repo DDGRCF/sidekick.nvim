@@ -6,6 +6,15 @@ local function extension()
   return vim.api.nvim_get_runtime_file("sk/extensions/pi-sidekick.ts", false)[1]
 end
 
+--- Whether Pi already loads the bundled extension from its global directory.
+--- `native_hooks` installs it there, and passing `--extension` on top of that
+--- loads it twice: every sideband event is then written twice.
+--- Resolved lazily so a test that stubs `HOME` between calls is respected.
+---@return boolean
+local function globally_installed()
+  return require("sidekick.cli.native_hooks").installed_globally("pi-sidekick.ts")
+end
+
 ---@type sidekick.cli.Config
 return {
   -- Pi defaults to fullscreen mode: the input dock stays pinned to the bottom
@@ -47,7 +56,7 @@ return {
     command = function(tool, conversation)
       local cmd = vim.deepcopy(tool.cmd)
       local ext = extension()
-      if ext then
+      if ext and not globally_installed() then
         vim.list_extend(cmd, { "--extension", ext })
       end
       vim.list_extend(cmd, { "--fork", conversation.id })
@@ -56,6 +65,9 @@ return {
   },
   continue = { "--continue" },
   native_scroll = true,
-  -- Pi renders the `app.interrupt` shortcut in its footer while a turn runs.
-  status = Status.markers({ busy = Status.INTERRUPT_HINT }),
+  -- Pi pins a `WorkingStatusIndicator` line above the editor while a turn runs
+  -- (`── ⠋ Working... (↓ 13k tokens · 6m 25s) ──`) and drops it on idle. The
+  -- `to interrupt` hint only appears in the expanded `/hotkeys` help, so it can
+  -- never match this footer.
+  status = Status.markers({ busy = { "Working..." } }),
 }

@@ -147,7 +147,15 @@ describe("managed CLI conversations", function()
   end)
 
   it("creates Pi sessions with the dedicated exact-id flag", function()
+    -- Isolate HOME: an identical extension in `~/.pi/agent/extensions` makes the
+    -- adapter skip `--extension` to avoid loading the extension twice.
+    local old_home = vim.env.HOME
+    vim.env.HOME = vim.fn.tempname()
+    vim.fn.mkdir(vim.env.HOME, "p")
     local prepared = Managed.adapter("pi").prepare({ cmd = { "pi" } }, { instance_id = "agent" })
+    local isolated_home = vim.env.HOME
+    vim.env.HOME = old_home
+    vim.fn.delete(isolated_home, "rf")
     assert.are.equal("--session-id", prepared.cmd[2])
     assert.are.equal(prepared.conversation.id, prepared.cmd[3])
     assert.are.equal("--extension", prepared.cmd[4])

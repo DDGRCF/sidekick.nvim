@@ -1,5 +1,19 @@
 local M = {}
 
+--- Whether Pi loads the bundled extension on its own because
+--- `native_hooks` installed a byte-identical copy into its global extension
+--- directory. Passing `--extension` on top of that loads it twice, duplicating
+--- every sideband event.
+---@param name string
+---@return string? path, boolean installed_globally
+local function extension_for(name)
+  local path = vim.api.nvim_get_runtime_file("sk/extensions/" .. name, false)[1]
+  if not path then
+    return
+  end
+  return path, require("sidekick.cli.native_hooks").installed_globally(name)
+end
+
 local providers = {
   copilot = {
     new = { "--session-id" },
@@ -269,8 +283,10 @@ local exists = {
 function M.adapter(provider)
   local spec = assert(providers[provider], "unknown managed CLI provider: " .. provider)
   local extension_name = ({ omp = "omp-sidekick.ts", pi = "pi-sidekick.ts" })[provider]
-  local extension = extension_name and vim.api.nvim_get_runtime_file("sk/extensions/" .. extension_name, false)[1]
-    or nil
+  local extension, installed = nil, false
+  if extension_name then
+    extension, installed = extension_for(extension_name)
+  end
   return {
     args = spec.resume,
     prepare = function(tool, session)
@@ -297,7 +313,7 @@ function M.adapter(provider)
         vim.fn.mkdir(vim.fs.dirname(control), "p")
         if provider == "omp" then
           track_omp(cmd, extension, control)
-        else
+        elseif not installed then
           vim.list_extend(cmd, { "--extension", extension })
         end
         data.control = control
@@ -352,7 +368,7 @@ function M.adapter(provider)
       if extension and conversation.data and conversation.data.control then
         if provider == "omp" then
           track_omp(cmd, extension, conversation.data.control)
-        else
+        elseif not installed then
           vim.list_extend(cmd, { "--extension", extension })
         end
       end

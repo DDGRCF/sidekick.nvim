@@ -1165,6 +1165,32 @@ grouped below; terminal mode is used unless another mode is stated.
 
 </details>
 
+### macOS Alt keys
+
+Every default `<m-…>` keymap (`<m-u>`/`<m-d>` scroll, `<m-a>` reference, `<m-f>` fork,
+`<m-z>` zoom, `<m-left>`/`<m-right>`/`<m-up>`/`<m-down>` panel resize) needs the terminal to send
+`Option` as `ESC` (Alt). macOS only does that when the terminal is configured for it.
+
+Neovim must also see `macmeta` enabled — that is the `Option` → `Alt` gate on macOS builds,
+and `:checkhealth sidekick` reports it when it is off.
+
+| Terminal | Setting |
+| -------- | ------- |
+| Ghostty | `macos-option-as-alt = true` in `~/.config/ghostty/config` (defaults to `true` only on US layouts) |
+| kitty | `macos_option_as_alt yes` in `~/.config/kitty/kitty.conf` |
+| WezTerm | `config.send_composed_key_when_left_alt_is_pressed = false` |
+| iTerm2 | Profiles → Keys → Left Option key: `Esc+` |
+| Alacritty | `[window] option_as_alt = "Both"` (macOS builds only) |
+| Terminal.app | Profiles → Keyboard → `Use Option as Meta key` |
+
+Without it, `Option` sends a unicode character instead of the Alt escape prefix, so those
+keymaps never fire. If you cannot change the terminal, rebind the panel keys to a
+multiplexer-safe alternative — see the keymap example above.
+
+> [!NOTE]
+> Alt keys collide with the multiplexer in some layouts: zellij binds `Alt j`/`Alt k` to
+> `MoveFocus`, so avoid `Alt` + `hjkl` for Sidekick keymaps when running zellij.
+
 ### Default CLI tools
 
 Sidekick preconfigures popular AI CLIs. Run `:checkhealth sidekick` to see which ones are installed.

@@ -218,12 +218,21 @@ describe("cli conversation fork", function()
 
     local pi = assert(loadfile("sk/cli/pi.lua"))()
     local extension = vim.api.nvim_get_runtime_file("sk/extensions/pi-sidekick.ts", false)[1]
+    -- `pi` skips `--extension` when an identical copy sits in its global
+    -- extension directory. Point HOME at an empty dir so the expectation does
+    -- not depend on the machine running the suite.
+    local old_home = vim.env.HOME
+    vim.env.HOME = vim.fn.tempname()
+    vim.fn.mkdir(vim.env.HOME, "p")
     local expected = { "pi" }
     if extension then
       vim.list_extend(expected, { "--extension", extension })
     end
     vim.list_extend(expected, { "--fork", "conversation-42" })
     local cmd, mode = Fork.command({ name = "pi", cmd = pi.cmd, config = pi }, conversation("pi"))
+    local resolved_home = vim.env.HOME
+    vim.env.HOME = old_home
+    vim.fn.delete(resolved_home, "rf")
     assert.are.same(expected, cmd)
     assert.are.equal("exact", mode)
   end)

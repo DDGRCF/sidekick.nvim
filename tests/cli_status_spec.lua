@@ -108,6 +108,32 @@ describe("cli status markers", function()
     assert.are.equal("working", output(t, "esc to interrupt"))
   end)
 
+  it("resolves the real pi working footer", function()
+    -- Captured from a live `pi` 1.7 TUI. Pi pins the indicator above the
+    -- editor while a turn runs and removes it on idle; the expanded
+    -- `/hotkeys` help (which mentions interrupt) never renders in the footer.
+    local pi = Status.markers({ busy = { "Working..." } })
+    local working = terminal({
+      "",
+      "── ⠋ Working... (↓ 13k tokens · 6m 25s) ──────────────────────────────",
+      "────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────",
+      "  deepseek/deepseek-v4.1-flash ● max · ██░░░░░░░░ 24%/1.0M · 󰆼 99%",
+      "  sidekick.nvim · main [!⇡2](+4 −0) · ● ADHD ON",
+    })
+    assert.are.equal("working", pi(working.tool, { type = "output", terminal = working }))
+
+    local idle = terminal({
+      "────────────────────────────────────────────────────────────────────────",
+      "❯ ",
+      "────────────────────────────────────────────────────────────────────────",
+      "  deepseek/deepseek-v4.1-flash ● max · ██░░░░░░░░ 24%/1.0M · 󰆼 99%",
+      "  sidekick.nvim · main [!⇡2](+4 −0) · ● ADHD ON",
+    })
+    assert.is_nil(pi(idle.tool, { type = "output", terminal = idle }))
+  end)
+
   it("falls back to the generic heuristic without a marker hit", function()
     local t = terminal({ "some transcript line" })
     assert.is_nil(output(t, "some transcript line"))

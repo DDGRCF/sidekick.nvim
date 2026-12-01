@@ -187,6 +187,15 @@ local function process_line(file, path, line, emit)
     session_id = type(session_id) == "string" and session_id or nil,
   }
   states[key] = state
+  -- A managed Pi/OMP sideband file is registered under the control-file id
+  -- (the conversation id sidekick launches with), while its rows are rebound
+  -- to the provider session id reported by `session_start`. Those two ids
+  -- differ whenever pi resumes an existing session, so index the state under
+  -- both: callers holding the conversation id keep resolving the same file
+  -- instead of falling through to the footer/quiet fallback.
+  if file.dynamic_session and type(file.key) == "string" and file.key ~= key then
+    states[file.key] = state
+  end
   if emit then
     Util.emit("SidekickCliNativeEvent", vim.deepcopy(state))
   end

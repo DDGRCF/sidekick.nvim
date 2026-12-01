@@ -82,4 +82,30 @@ describe("cli native hooks installer", function()
     assert.is_true(install().cursor)
     assert.are.equal(2, #read_json(path).hooks.beforeSubmitPrompt)
   end)
+
+  it("installs the Pi extension where Pi auto-discovers it", function()
+    assert.is_true(install().pi)
+    local path = home .. "/.pi/agent/extensions/pi-sidekick.ts"
+    assert.are.equal(1, vim.fn.filereadable(path))
+    local installed = table.concat(vim.fn.readfile(path), "\n")
+    local bundled =
+      table.concat(vim.fn.readfile(vim.api.nvim_get_runtime_file("sk/extensions/pi-sidekick.ts", false)[1]), "\n")
+    assert.are.equal(bundled, installed)
+  end)
+
+  it("reports a global extension install only when the copies are identical", function()
+    local name = "pi-sidekick.ts"
+    local dir = home .. "/.pi/agent/extensions"
+    assert.is_false(Hooks.installed_globally(name, dir))
+
+    install()
+    assert.is_true(Hooks.installed_globally(name, dir))
+
+    -- A stale global copy must not suppress `--extension`: Pi then loads only
+    -- the old build, and lifecycle events would come from outdated logic.
+    local fd = assert(io.open(dir .. "/" .. name, "a"))
+    fd:write("\n// drift\n")
+    fd:close()
+    assert.is_false(Hooks.installed_globally(name, dir))
+  end)
 end)

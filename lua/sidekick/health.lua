@@ -86,6 +86,11 @@ function M.check()
     end
   end
 
+  if vim.fn.has("mac") == 1 then
+    start("Sidekick macOS Alt Key")
+    M.check_macos_alt()
+  end
+
   start("Sidekick AI CLI Tools")
   local tools = require("sidekick.config").tools()
   local tool_names = vim.tbl_keys(tools) ---@type string[]
@@ -98,6 +103,64 @@ function M.check()
       warn("`" .. tool.name .. "` is not installed")
     end
   end
+end
+
+--- Which macOS terminals need the Option key explicitly configured as Alt.
+--- Terminal app name -> config file and the line to add.
+local macos_alt_hints = {
+  ["ghostty"] = { file = "~/.config/ghostty/config", line = "macos-option-as-alt = true" },
+  ["kitty"] = { file = "~/.config/kitty/kitty.conf", line = "macos_option_as_alt yes" },
+  ["WezTerm"] = {
+    file = "~/.config/wezterm/wezterm.lua",
+    line = "config.send_composed_key_when_left_alt_is_pressed = false",
+  },
+  ["iTerm.app"] = {
+    file = "Preferences > Profiles > Keys",
+    line = "set Left Option key to Esc+",
+  },
+  ["Alacritty"] = {
+    file = "~/.config/alacritty/alacritty.toml",
+    line = '[window] option_as_alt = "Both" (macOS builds only)',
+  },
+  ["Apple_Terminal"] = {
+    file = "Preferences > Profiles > Keyboard",
+    line = "enable `Use Option as Meta key`",
+  },
+}
+
+--- On macOS the Option key only acts as Alt (`<M-x>`) when the terminal is
+--- configured for it. Ghostty and kitty ship it off for non-US keyboard
+--- layouts, so every default Alt keymap silently does nothing.
+function M.check_macos_alt()
+  if vim.fn.has("mac") ~= 1 then
+    return
+  end
+
+  -- `macmeta` exists on macOS builds and is the authoritative switch.
+  local macmeta = pcall(function()
+    return vim.o.macmeta
+  end) and vim.o.macmeta or false
+  if macmeta then
+    ok("Option is mapped to Alt (macmeta is enabled)")
+    return
+  end
+
+  local term = vim.env.TERM_PROGRAM or ""
+  local hint = macos_alt_hints[term]
+  local lines = {
+    ("Alt keymaps (`<m-u>`, `<m-a>`, `<m-f>`, `<m-z>`, ...) may not reach Neovim because ``macmeta`` is disabled (TERM_PROGRAM=%s)"):format(
+      term ~= "" and term or "unknown"
+    ),
+  }
+  if hint then
+    lines[#lines + 1] = ("Set in %s: `%s`"):format(hint.file, hint.line)
+  else
+    lines[#lines + 1] = "Configure your terminal so the Option key sends ESC (Alt)"
+    lines[#lines + 1] = "Ghostty: `macos-option-as-alt = true`"
+    lines[#lines + 1] = "kitty: `macos_option_as_alt yes`"
+  end
+  lines[#lines + 1] = "See https://github.com/DDGRCF/sidekick.nvim#macos-alt-keys"
+  warn(lines)
 end
 
 return M

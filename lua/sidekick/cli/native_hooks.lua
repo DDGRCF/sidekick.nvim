@@ -146,6 +146,54 @@ local function install_cursor(path, command)
   write_json(path, data)
 end
 
+--- Install the bundled Pi extension into Pi's global extension directory so a
+--- hand-started `pi` reports lifecycle events too.
+---
+--- Sidekick-launched sessions no longer pass `--extension` once this copy is
+--- identical (see `M.installed_globally`): Pi would load both and duplicate
+--- every sideband event.
+---@param home string
+local function install_pi_extension(home)
+  local source = vim.api.nvim_get_runtime_file("sk/extensions/pi-sidekick.ts", false)[1]
+  if not source then
+    error("missing sk/extensions/pi-sidekick.ts")
+  end
+  local dir = home .. "/.pi/agent/extensions"
+  vim.fn.mkdir(dir, "p")
+  install_script(source, dir, "pi-sidekick.ts")
+end
+
+--- Whether the bundled extension a tool ships is byte-identical to a globally
+--- installed copy, meaning the CLI loads it on its own and sidekick must not
+--- pass `--extension` a second time.
+---@param name string name of the extension file under `sk/extensions`
+---@param dir? string global extension directory for the tool
+---@return boolean
+function M.installed_globally(name, dir)
+  local bundled = vim.api.nvim_get_runtime_file("sk/extensions/" .. name, false)[1]
+  if not bundled then
+    return false
+  end
+  local target = vim.fs.joinpath(dir or vim.fs.joinpath(vim.env.HOME or "", ".pi", "agent", "extensions"), name)
+  if not vim.uv.fs_stat(target) then
+    return false
+  end
+  local a, b = io.open(bundled, "r"), io.open(target, "r")
+  if not a or not b then
+    if a then
+      a:close()
+    end
+    if b then
+      b:close()
+    end
+    return false
+  end
+  local left, right = a:read("*a"), b:read("*a")
+  a:close()
+  b:close()
+  return left == right
+end
+
 ---@param opts? {home?:string,bridge?:string}
 ---@return table<string, boolean|string>
 function M.install(opts)
@@ -183,6 +231,9 @@ function M.install(opts)
   end)
   run("cursor", function()
     install_cursor(home .. "/.cursor/hooks.json", command("cursor"))
+  end)
+  run("pi", function()
+    install_pi_extension(home)
   end)
   return results
 end

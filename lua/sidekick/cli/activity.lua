@@ -103,6 +103,8 @@ local function mark_unread(terminal)
   end
 end
 
+local stop_timer ---@type fun(terminal: sidekick.cli.Terminal, close?: boolean)
+
 ---@param terminal sidekick.cli.Terminal
 ---@param status sidekick.cli.ActivityStatus
 ---@param data? table
@@ -122,6 +124,13 @@ function M.set(terminal, status, data)
   end
   terminal.status = status
   terminal._sidekick_activity_emitted_at = terminal.last_activity
+  -- A finished turn ends the working phase, so unrelated repaints (a TUI
+  -- redrawing its clock, token counter or status line) can no longer flip the
+  -- agent back to `working` through the generic output path.
+  if status == "waiting" or status == "done" or status == "error" or status == "idle" then
+    terminal._sidekick_working = false
+    stop_timer(terminal)
+  end
   if status == "waiting" or status == "done" or status == "error" then
     mark_unread(terminal)
   end
@@ -254,7 +263,7 @@ end
 
 ---@param terminal sidekick.cli.Terminal
 ---@param close? boolean
-local function stop_timer(terminal, close)
+function stop_timer(terminal, close)
   terminal._sidekick_activity_generation = (terminal._sidekick_activity_generation or 0) + 1
   local timer = terminal.activity_timer
   if timer and not timer:is_closing() then

@@ -184,6 +184,33 @@ describe("cli activity", function()
     Activity.close(t)
   end)
 
+  it("does not let a repaint revive a finished turn", function()
+    -- Fullscreen TUIs redraw their footer (clock, token counter, status line)
+    -- long after a turn ends. Those repaints are ordinary output events, so a
+    -- stale `_sidekick_working` flag would flip `done` back to `working`.
+    local t = terminal("working")
+    t._sidekick_working = true
+
+    Activity.set(t, "done")
+    assert.is_false(t._sidekick_working)
+
+    Activity.output(t, "  model · 29%/1.0M · main")
+
+    assert.are.equal("done", t.status)
+    Activity.close(t)
+  end)
+
+  it("does not let a repaint revive an acknowledged turn", function()
+    local t = terminal("working")
+    t._sidekick_working = true
+
+    Activity.set(t, "idle")
+    Activity.output(t, "  model · 29%/1.0M · main")
+
+    assert.are.equal("idle", t.status)
+    Activity.close(t)
+  end)
+
   it("notifies configured background status transitions once", function()
     local original_notify = Util.notify
     local notifications = {}

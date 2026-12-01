@@ -1,5 +1,17 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, watchFile, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+
+/**
+ * Directory for standalone sideband event files. Mirrors
+ * `vim.fn.stdpath("state") .. "/sidekick/events"` so `native_events` picks
+ * these files up from its normal directory scan.
+ */
+function stateEventsDir(): string {
+  const state = process.env.XDG_STATE_HOME;
+  const base = state && state !== "" ? state : join(homedir(), ".local", "state");
+  return join(base, "nvim", "sidekick", "events");
+}
 
 function eventsFilePath(): string | undefined {
   if (process.env.SIDEKICK_PI_EVENTS_FILE) {
@@ -42,8 +54,13 @@ function modelSlug(model: any): string {
   return `${provider}/${id}`;
 }
 
+// Set on `session_start` when sidekick did not launch this process, so the
+// installed global extension still reports lifecycle events for pi sessions
+// started by hand. Module scoped because `appendEvent` resolves it.
+let standaloneEventsPath: string | undefined;
+
 function appendEvent(record: Record<string, unknown>): void {
-  const path = eventsFilePath();
+  const path = eventsFilePath() ?? standaloneEventsPath;
   if (!path) return;
   try {
     mkdirSync(dirname(path), { recursive: true });
@@ -137,19 +154,27 @@ export default function (pi: any) {
 
   pi.on("session_start", (_event: any, ctx: any) => {
     const path = process.env.SIDEKICK_PI_SESSION_FILE;
-    if (!path) return;
     const id = ctx?.sessionManager?.getSessionId?.();
     const file = ctx?.sessionManager?.getSessionFile?.();
-    try {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, JSON.stringify({ id, file }), "utf8");
-    } catch {
-      // Ignore write failures.
-    }
-    writeStateSnapshot(ctx);
-    const cmdPath = siblingControlPath(".cmd.jsonl");
-    if (cmdPath) {
-      watchFile(cmdPath, { interval: 250 }, () => processCmdFile(ctx));
+    if (path) {
+      try {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, JSON.stringify({ id, file }), "utf8");
+      } catch {
+        // Ignore write failures.
+      }
+      writeStateSnapshot(ctx);
+      const cmdPath = siblingControlPath(".cmd.jsonl");
+      if (cmdPath) {
+        watchFile(cmdPath, { interval: 250 }, () => processCmdFile(ctx));
+      }
+    } else if (typeof id === "string" && id !== "") {
+      // Sidekick did not launch this process (a hand-started `pi`). Still report
+      // lifecycle events so activity detection never falls back to guessing
+      // from footer text. The file name matches the `<tool>-<session_id>.jsonl`
+      // convention that the Neovim watcher scans.
+      const safe = id.replace(/[^a-zA-Z0-9_-]/g, "");
+      standaloneEventsPath = safe === "" ? undefined : join(stateEventsDir(), `pi-${safe}.events.jsonl`);
     }
     appendEvent({ type: "session_start", id, file, model: resolveModel(undefined, ctx) });
   });
