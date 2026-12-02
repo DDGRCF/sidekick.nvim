@@ -394,6 +394,9 @@ local defaults = {
         status = { ---@type table<sidekick.cli.ActivityStatus, string>
           idle = "○",
           starting = "◌",
+          -- Second frame of the `starting` blink. `◌` and `◍` are the same glyph
+          -- at different fill levels, so the pair reads as work filling in.
+          starting_dim = "◍",
           working = "●",
           waiting = "◐",
           done = "✓",
