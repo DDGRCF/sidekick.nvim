@@ -151,17 +151,38 @@ function M.sessions()
       local tool = Config.tools()[state.tool]
       pid_cache[key] = {}
       if tool then
-        for _, proc in ipairs(processes():list()) do
-          -- cheap string match first: proc.env/cwd hit the filesystem,
-          -- so they must only be resolved for actual candidates
+        -- Narrow the process list before touching /proc: `ps` reports every
+        -- process on the machine, but readlink("/proc/<pid>/cwd") and
+        -- read("/proc/<pid>/environ") are the expensive part.
+        local candidates
+        if type(tool.config.is_proc) == "string" then
+          local name = tool.config.is_proc:gsub("\\", ""):gsub("^<", ""):gsub(">$", "")
+          local pids = Procs.named(name)
+          if pids and #pids > 0 then
+            candidates = {}
+            for _, pid in ipairs(pids) do
+              local proc = processes():get(pid)
+              if proc then
+                candidates[#candidates + 1] = proc
+              end
+            end
+          end
+        end
+        for _, proc in ipairs(candidates or processes():list()) do
+          -- Cheap string match first: `proc.env` and `proc.cwd` read
+          -- /proc/<pid>/{environ,cwd}, so they must only be resolved for
+          -- processes that actually look like this tool. Resolving them for
+          -- every process in the table blocked the editor for over a second.
           if tool:is_proc(proc) then
-            local proc_cwd = proc.cwd
-            if
-              proc_cwd
-              and require("sidekick.cli.session").cwd({ cwd = proc_cwd }) == cwd
-              and (proc.env or {}).ZELLIJ_SESSION_NAME == session_name
-            then
-              pid_cache[key][#pid_cache[key] + 1] = proc.pid
+            local env = proc.env or {}
+            -- ZELLIJ_SESSION_NAME is the authoritative owner of a process; it
+            -- is set by the zellij server and cannot go stale the way a pane's
+            -- recorded cwd can after the user cd's elsewhere.
+            if env.ZELLIJ_SESSION_NAME == session_name then
+              local proc_cwd = proc.cwd
+              if not proc_cwd or require("sidekick.cli.session").cwd({ cwd = proc_cwd }) == cwd then
+                pid_cache[key][#pid_cache[key] + 1] = proc.pid
+              end
             end
           end
         end

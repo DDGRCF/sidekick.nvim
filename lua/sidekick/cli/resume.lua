@@ -77,7 +77,11 @@ function M.capture(session, opts)
       vim.list_extend(capture_session.pids, attached.pids or {})
     end
     if session.mux_session and (session.backend == "tmux" or session.backend == "zellij") then
-      local ok, discovered = pcall(require("sidekick.cli.session." .. session.backend).sessions)
+      -- Reuse the cached discovery snapshot. Calling the backend's `sessions`
+      -- directly re-scans every pane's process tree, and `capture` runs once
+      -- per terminal during a workspace save -- that made a save with several
+      -- agents block the editor for seconds.
+      local ok, discovered = pcall(require("sidekick.cli.session").sessions)
       if ok then
         for _, candidate in ipairs(discovered or {}) do
           if
