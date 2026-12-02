@@ -574,13 +574,24 @@ local function close_icon_text()
   return icon_text("close", "")
 end
 
+--- The dim phase of a blinking marker. A static glyph reads as "nothing is
+--- happening"; a cycling one reads as work in progress.
+---
+--- `working` blinks towards its hollow state; `starting` cycles between its two
+--- halves, which reads as "filling in" rather than "busy", and keeps the two
+--- states distinguishable when both are on screen.
+local BLINK_DIM = {
+  working = "idle",
+  starting = "starting_dim",
+}
+
 local function status_icon_text(t)
   if Config.cli.win.tabs.show_status == false then
     return ""
   end
   local status = t.status or "idle"
-  if status == "working" and not activity_blink_on then
-    return Config.cli.win.tabs.status.idle or "○"
+  if not activity_blink_on and BLINK_DIM[status] then
+    return Config.cli.win.tabs.status[BLINK_DIM[status]] or "○"
   end
   return Config.cli.win.tabs.status[status] or "○"
 end
@@ -861,6 +872,11 @@ local function render_tab(p, t, left_separator, right_separator, title_value, co
     parts[#parts + 1] = ("%%#%s#%s "):format(attention_hl, attention(t))
   end
   parts[#parts + 1] = ("%%#%s#: %s"):format(title_hl, title(t, title_value))
+  if t._sidekick_verifying then
+    -- The window behind this tab is empty until the agent paints its first
+    -- frame, so the winbar is the only place that can explain the wait.
+    parts[#parts + 1] = ("%%#%s# resuming… "):format(status_hl)
+  end
   if p.pinned[t.id] then
     parts[#parts + 1] = ("%%#%s# %s"):format(pin_hl, escape(pin_icon_text()))
   end

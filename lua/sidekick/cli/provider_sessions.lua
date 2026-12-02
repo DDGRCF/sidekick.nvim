@@ -994,11 +994,125 @@ function M.verify(provider, conversation, tool, cwd)
     and (provider ~= "antigravity" or valid_antigravity(path))
 end
 
+--- Wait for `step` to produce an answer, servicing timers in between.
+---
+--- `vim.wait` is the simplest way to do that, but it still blocks the caller:
+--- every window in the editor stops repainting until the answer arrives or the
+--- timeout expires. Callers that must stay responsive use `M.verify_poll_async`.
+---@param provider string
+---@param terminal sidekick.cli.Terminal
+---@param conversation sidekick.cli.Conversation
+---@param timeout integer
+---@param step fun():boolean?,string?
+---@return boolean matched
+---@return string? reason
+function M.verify_poll(provider, terminal, conversation, timeout, step)
+  local deadline = vim.uv.now() + timeout
+  while vim.uv.now() <= deadline do
+    local matched, reason = step()
+    if matched ~= nil then
+      return matched, reason
+    end
+    vim.wait(50)
+  end
+  return false, ("`%s` did not confirm the conversation within %dms"):format(provider, timeout)
+end
+
+--- Non-blocking variant of `M.verify_poll`: the answer arrives on a timer, so
+--- the editor keeps painting while the agent writes its transcript.
+---
+--- `cb` runs exactly once, and never after it returns `false` (the caller
+--- declined to wait, e.g. the terminal was closed meanwhile).
+---@param opts {provider:string, terminal:sidekick.cli.Terminal, conversation:sidekick.cli.Conversation, timeout:integer, step:fun():boolean?,string?, cb:fun(matched:boolean, reason:string?)}
+function M.verify_poll_async(opts)
+  local interval = 50
+  local deadline = vim.uv.now() + opts.timeout
+  local done = false
+  local timer = assert(vim.uv.new_timer())
+  local function finish(matched, reason)
+    if done then
+      return
+    end
+    done = true
+    if not timer:is_closing() then
+      timer:stop()
+      timer:close()
+    end
+    opts.cb(matched, reason)
+  end
+  timer:start(
+    interval,
+    interval,
+    vim.schedule_wrap(function()
+      if done then
+        return
+      end
+      -- The terminal can disappear (user closed the tab, agent exited) while we
+      -- wait; report that instead of polling a dead handle forever.
+      if opts.terminal.closed then
+        return finish(false, "session closed before the conversation was verified")
+      end
+      local ok, matched, reason = pcall(opts.step)
+      if not ok then
+        return finish(false, tostring(matched))
+      end
+      if matched ~= nil then
+        return finish(matched, reason)
+      end
+      if vim.uv.now() > deadline then
+        return finish(false, ("`%s` did not confirm the conversation within %dms"):format(opts.provider, opts.timeout))
+      end
+    end)
+  )
+  return function()
+    finish(false, "cancelled")
+  end
+end
+
 ---@param provider "antigravity"|"codex"|"claude"|"grok"|"opencode"|"cursor"|"crush"
 ---@param args string[]
+local function verify_step(provider, terminal, conversation, started)
+  if terminal.closed or not terminal:is_running() then
+    return false, "session exited before the conversation was verified"
+  end
+  if provider == "codex" then
+    local err = codex_resume_error(terminal)
+    if err then
+      return false, err
+    end
+  end
+  if provider == "opencode" then
+    -- The server needs a moment before it accepts the session lookup, so
+    -- treat its absence as "keep waiting" rather than a failure.
+    if vim.uv.now() - started < 1000 then
+      return nil
+    end
+    local url = opencode_url(terminal)
+    if not url then
+      return nil
+    end
+    return type(curl_json(url .. "/session/" .. conversation.id)) == "table"
+  end
+  local current = M.capture(provider, terminal)
+  if current == nil then
+    return nil
+  end
+  return current.id == conversation.id
+end
+
 function M.adapter(provider, args)
-  return {
+  local adapter = {
     args = args,
+    -- Advertises that `verify_step` can drive a non-blocking wait.
+    verify_step_async = true,
+    provider = provider,
+    ---@param terminal sidekick.cli.Terminal
+    ---@param conversation sidekick.cli.Conversation
+    ---@param started integer
+    ---@return boolean?, string?
+    verify_step = function(_, terminal, conversation, started)
+      return verify_step(provider, terminal, conversation, started)
+    end,
     capture = function(_, session)
       return M.capture(provider, session)
     end,
@@ -1006,34 +1120,18 @@ function M.adapter(provider, args)
       if not M.verify(provider, conversation, terminal.tool, terminal.cwd) then
         return false
       end
-      local matched = false
-      local resume_error
       local timeout = math.max(1000, require("sidekick.config").cli.workspace.resume_timeout_ms)
-      local started = vim.uv.now()
-      vim.wait(timeout, function()
-        resume_error = provider == "codex" and codex_resume_error(terminal) or nil
-        if resume_error then
-          return true
-        end
-        if terminal.closed or not terminal:is_running() then
-          return true
-        end
-        if provider == "opencode" then
-          local url = opencode_url(terminal)
-          matched = vim.uv.now() - started >= 1000
-            and url ~= nil
-            and type(curl_json(url .. "/session/" .. conversation.id)) == "table"
-        else
-          local current = M.capture(provider, terminal)
-          matched = current ~= nil and current.id == conversation.id
-        end
-        return matched
-      end, 50)
-      if resume_error then
-        return false, resume_error
-      end
-      return matched
+      -- `vim.wait` services timers, but it is still a blocking call: the caller's
+      -- whole editor stops painting until the answer arrives. `verify_step` is
+      -- exposed below so callers that cannot block (resuming a native command,
+      -- which starts fast but writes its transcript slowly) poll it instead.
+      return M.verify_poll(provider, terminal, conversation, timeout, function()
+        return verify_step(provider, terminal, conversation, vim.uv.now())
+      end)
     end,
+    --- One non-blocking check. Returns true/false once there is an answer, or
+    --- nil while the provider has not written the transcript yet.
+    ---@return boolean?, string?
     preflight = function(tool, conversation, saved)
       if provider == "codex" then
         local writer = M.codex_writer_status(conversation.id, tool, saved and saved.cwd)
@@ -1046,6 +1144,7 @@ function M.adapter(provider, args)
       return M.verify(provider, conversation, tool, saved and saved.cwd)
     end,
   }
+  return adapter
 end
 
 return M

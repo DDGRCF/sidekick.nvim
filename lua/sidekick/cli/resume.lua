@@ -1,3 +1,4 @@
+local Config = require("sidekick.config")
 local Session = require("sidekick.cli.session")
 local Util = require("sidekick.util")
 
@@ -193,6 +194,59 @@ function M.verify_impl(tool, terminal, saved)
     return call(adapter.verify, tool, terminal, saved.conversation, saved)
   end
   return false
+end
+
+--- Whether this tool can answer verification without blocking the editor.
+---@param tool sidekick.cli.Tool
+function M.can_verify_async(tool)
+  local adapter = tool.config.resume
+  return type(adapter) == "table"
+    and not vim.islist(adapter)
+    and type(adapter.verify_step) == "function"
+    and adapter.verify_step_async == true
+end
+
+--- Verify without blocking the editor for the whole timeout.
+---
+--- Resuming a native command is fast to start and slow to answer: the agent
+--- only writes its transcript once it is up, which can take seconds. Waiting
+--- synchronously would freeze every window meanwhile, so the answer arrives on
+--- a timer instead and `cb` runs exactly once.
+---
+--- Falls back to the blocking `M.verify` for tools that cannot be polled.
+---@param tool sidekick.cli.Tool
+---@param terminal sidekick.cli.Terminal
+---@param saved sidekick.cli.WorkspaceAgent
+---@param cb fun(matched:boolean, reason:string?)
+---@return boolean async
+function M.verify_async(tool, terminal, saved, cb)
+  local adapter = tool.config.resume
+  if not M.can_verify_async(tool) or not saved.conversation then
+    local matched, reason = M.verify(tool, terminal, saved)
+    cb(matched == true, reason)
+    return false
+  end
+  local timeout = math.max(1000, Config.cli.workspace.resume_timeout_ms)
+  local ProviderSessions = require("sidekick.cli.provider_sessions")
+  local started = vim.uv.now()
+  local provider = adapter.provider
+  ProviderSessions.verify_poll_async({
+    provider = provider,
+    terminal = terminal,
+    conversation = saved.conversation,
+    timeout = timeout,
+    step = function()
+      -- Method signature is `(self, terminal, conversation, started)`.
+      return adapter.verify_step(adapter, terminal, saved.conversation, started)
+    end,
+    cb = function(matched, reason)
+      if matched then
+        require("sidekick.cli.session").set_conversation(Session.logical(terminal), saved.conversation)
+      end
+      cb(matched, reason)
+    end,
+  })
+  return true
 end
 
 ---@param tool sidekick.cli.Tool

@@ -63,7 +63,10 @@ function M.snapshot()
   local agents = {}
   for _, t in pairs(require("sidekick.cli.terminal").terminals) do
     local key = terminal_key(t)
-    if wanted[key] then
+    -- An unverified resume must not be persisted: its conversation id is not
+    -- confirmed yet, and saving it would make the next restore resume the wrong
+    -- transcript (or none at all).
+    if wanted[key] and not t._sidekick_verifying then
       local session = Session.logical(t)
       agents[#agents + 1] = {
         key = key,
@@ -219,14 +222,32 @@ local function restore_agent(saved, discovered)
     end
     return nil, ("failed to start native `%s` resume command"):format(saved.tool)
   end
-  local verified, verify_reason = Resume.verify(tool, terminal, saved)
-  if verified == false then
-    terminal:close()
-    if resume_blocked(verify_reason) then
-      return nil, blocked_message(saved.tool, verify_reason), "blocked"
+  -- Resuming a native command starts fast but answers slowly: the agent only
+  -- writes its transcript once it is up. Waiting synchronously here froze every
+  -- window in the editor, so hand the terminal back immediately and keep the
+  -- tab in `starting` until the answer arrives.
+  terminal._sidekick_verifying = true
+  local settled = false
+  local function settle(matched, reason)
+    if settled then
+      return
     end
-    return nil, ("native `%s` resume verification failed"):format(saved.tool)
+    settled = true
+    terminal._sidekick_verifying = nil
+    local Activity = require("sidekick.cli.activity")
+    if matched then
+      Activity.set(terminal, "idle")
+      return
+    end
+    terminal:close()
+    if resume_blocked(reason) then
+      Util.warn(blocked_message(saved.tool, reason))
+    else
+      Util.warn(("Native `%s` resume verification failed: %s"):format(saved.tool, reason or "unknown"))
+    end
+    require("sidekick.cli.panel").refresh()
   end
+  Resume.verify_async(tool, terminal, saved, settle)
   return terminal, nil, mode
 end
 
