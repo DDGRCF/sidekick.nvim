@@ -611,4 +611,85 @@ describe("cli sessions", function()
     assert.is_true(session.closed)
     assert.is_nil(Terminal.terminals[session.id])
   end)
+
+  describe("zellij session discovery", function()
+    local Zellij = require("sidekick.cli.session.zellij")
+    local Procs = require("sidekick.cli.procs")
+
+    local function proc(pid, cmd, env, cwd)
+      return {
+        pid = pid,
+        cmd = cmd,
+        env = env,
+        cwd = cwd,
+      }
+    end
+
+    local Util = require("sidekick.util")
+    local old_exec, old_state, old_new
+    before_each(function()
+      old_exec = Util.exec
+      old_state = Util.get_state
+      old_new = Procs.new
+    end)
+    after_each(function()
+      Util.exec = old_exec
+      Util.get_state = old_state
+      Procs.new = old_new
+    end)
+
+    it("finds an agent whose cwd matches its recorded pane cwd", function()
+      Util.get_state = function(name)
+        if name == "zellij-agent" then
+          return { cwd = "/work", tool = "codex", instance_id = "i1" }
+        end
+      end
+      local p = proc(100, "codex", { ZELLIJ_SESSION_NAME = "zellij-agent" }, "/work")
+      Procs.new = function()
+        return {
+          list = function()
+            return { p }
+          end,
+          get = function(_, pid)
+            return pid == 100 and p or nil
+          end,
+        }
+      end
+      Util.exec = function(cmd)
+        if cmd[1] == "zellij" and cmd[2] == "list-sessions" then
+          return { "zellij-agent" }
+        end
+      end
+
+      local found = Zellij.sessions()
+      assert.are.equal(1, #found, "a live agent must be discovered")
+      assert.are.same({ 100 }, found[1].pids)
+    end)
+
+    it("ignores a process from a different zellij session", function()
+      Util.get_state = function(name)
+        if name == "mine" then
+          return { cwd = "/work", tool = "codex", instance_id = "i1" }
+        end
+      end
+      local p = proc(200, "codex", { ZELLIJ_SESSION_NAME = "theirs" }, "/work")
+      Procs.new = function()
+        return {
+          list = function()
+            return { p }
+          end,
+          get = function(_, pid)
+            return pid == 200 and p or nil
+          end,
+        }
+      end
+      Util.exec = function(cmd)
+        if cmd[1] == "zellij" and cmd[2] == "list-sessions" then
+          return { "mine" }
+        end
+      end
+
+      assert.are.equal(0, #Zellij.sessions(), "another session's process is not ours")
+    end)
+  end)
 end)
