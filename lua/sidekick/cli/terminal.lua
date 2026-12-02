@@ -266,6 +266,13 @@ function M:_queue_output(output)
 end
 
 function M:_flush_output()
+  if require("sidekick.cli.perf").enabled() then
+    return require("sidekick.cli.perf").timed("terminal.flush_output " .. self.id, M.flush_output_impl, self)
+  end
+  return M.flush_output_impl(self)
+end
+
+function M:flush_output_impl()
   if self.output_timer and not self.output_timer:is_closing() then
     self.output_timer:stop()
   end
@@ -806,6 +813,17 @@ function M:detach()
 end
 
 function M:close()
+  if self.closed then
+    return self
+  end
+  local Perf = require("sidekick.cli.perf")
+  local function run()
+    return M.close_impl(self)
+  end
+  return Perf.timed("terminal.close " .. self.id, run)
+end
+
+function M:close_impl()
   if self.closed then
     return self
   end

@@ -1,11 +1,14 @@
 local Config = require("sidekick.config")
 local Context = require("sidekick.cli.context")
 local History = require("sidekick.cli.history")
+local Perf = require("sidekick.cli.perf")
 local Session = require("sidekick.cli.session")
 local State = require("sidekick.cli.state")
 local Util = require("sidekick.util")
 
 local M = {}
+
+Perf.watch()
 
 ---@class sidekick.Prompt
 ---@field msg string
@@ -250,14 +253,14 @@ function M.attach(opts)
   -- Discovery walks every pane's process tree and reads state files; a
   -- transient failure must surface as a message, not as a raw Lua error in
   -- the middle of a user command.
-  local ok, sessions = pcall(Session.sessions, { refresh = true })
+  local ok, sessions = pcall(Perf.timed, "cli.attach/discovery", Session.sessions, { refresh = true })
   if not ok then
     return Util.error(("Session discovery failed: %s"):format(sessions))
   end
   for _, session in ipairs(sessions) do
     if session.id == id or session.sid == id then
-      local state = State.get_state(session)
-      local _, attached_now = State.attach(state, { show = true, focus = true })
+      local state = Perf.timed("cli.attach/get_state", State.get_state, session)
+      local _, attached_now = Perf.timed("cli.attach/state_attach", State.attach, state, { show = true, focus = true })
       if not attached_now then
         -- Attaching twice: the wrapper terminal from the first attach is not
         -- reachable through the discovered session's id, so show it by the

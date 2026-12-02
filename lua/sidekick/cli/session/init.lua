@@ -233,6 +233,16 @@ end
 ---@param opts? {refresh?:boolean,ttl_ms?:integer}
 ---@return sidekick.cli.Session[]
 function M.sessions(opts)
+  local Perf = require("sidekick.cli.perf")
+  if Perf.enabled() then
+    return Perf.timed(("session.sessions refresh=%s"):format(tostring(opts and opts.refresh)), M.sessions_impl, opts)
+  end
+  return M.sessions_impl(opts)
+end
+
+---@param opts? {refresh?:boolean,ttl_ms?:integer}
+---@return sidekick.cli.Session[]
+function M.sessions_impl(opts)
   M.setup()
   local snapshot = Registry.get(function()
     local ret = {} ---@type sidekick.cli.Session[]
@@ -318,6 +328,7 @@ function M.attach(session)
   if M._attached[session.id] then
     return session
   end
+  local Perf = require("sidekick.cli.perf")
   ---@type sidekick.cli.terminal.Cmd?
   local cmd
   if session.started then
@@ -326,7 +337,7 @@ function M.attach(session)
     cmd = session:start()
   end
   if cmd then
-    session = M.new({
+    session = Perf.timed("session.attach/new", M.new, {
       tool = session.tool:clone({ cmd = cmd.cmd, env = cmd.env }),
       cwd = session.cwd,
       id = "terminal: " .. session.sid,
@@ -343,7 +354,7 @@ function M.attach(session)
       skip_resume_prepare = true,
       hidden = session.hidden,
     })
-    session:start()
+    Perf.timed("session.attach/terminal_start", session.start, session)
   end
   M._attached[session.id] = session
   Registry.invalidate()

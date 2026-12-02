@@ -760,6 +760,7 @@ end
 
 ---@param opts? sidekick.cli.AgentPickerOpts
 local function snacks(items, Snacks, opts)
+  require("sidekick.cli.perf").watch()
   local picker, group
   local preview_poll_timer
   local preview_debounce_timer
@@ -940,7 +941,7 @@ local function snacks(items, Snacks, opts)
       -- A background session has no terminal here; `<CR>` reattaches it
       -- instead of selecting a panel tab.
       return vim.schedule(function()
-        require("sidekick.cli").attach({ id = agent.id })
+        require("sidekick.cli.perf").timed("picker.confirm/attach", require("sidekick.cli").attach, { id = agent.id })
       end)
     end
     local terminal = agent and resolve(agent)

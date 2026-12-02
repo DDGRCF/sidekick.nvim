@@ -789,6 +789,12 @@ end
 ---@param session sidekick.cli.Session
 ---@return sidekick.cli.Conversation?
 function M.capture(provider, session)
+  return require("sidekick.cli.perf").timed("provider.capture " .. provider, M.capture_impl, provider, session)
+end
+
+---@param provider string
+---@param session sidekick.cli.Session
+function M.capture_impl(provider, session)
   if provider == "opencode" then
     local active = opencode_active(session)
     if active then

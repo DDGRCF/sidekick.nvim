@@ -885,6 +885,13 @@ end
 
 ---@param p sidekick.cli.Panel
 function M.render(p)
+  if require("sidekick.cli.perf").enabled() then
+    return require("sidekick.cli.perf").timed("panel.render", M.render_impl, p)
+  end
+  return M.render_impl(p)
+end
+
+function M.render_impl(p)
   clear_clicks(p)
   if not valid(p.win) or not Config.cli.win.tabs.enabled then
     return ""
@@ -1022,7 +1029,14 @@ refresh_panel = function(p)
 end
 
 ---@param target? string|integer Session id or native tabpage id.
-function M.refresh(target)
+function M.refresh(...)
+  if require("sidekick.cli.perf").enabled() then
+    return require("sidekick.cli.perf").timed("panel.refresh", M.refresh_impl, ...)
+  end
+  return M.refresh_impl(...)
+end
+
+function M.refresh_impl(target)
   update_activity_blink()
   Refresh.each(M.panels, target, function(tab, p)
     if not vim.api.nvim_tabpage_is_valid(tab) then
@@ -1263,7 +1277,14 @@ end
 
 ---@param t sidekick.cli.Terminal
 ---@param focus? boolean
-function M.show(t, focus)
+function M.show(...)
+  if require("sidekick.cli.perf").enabled() then
+    return require("sidekick.cli.perf").timed("panel.show", M.show_impl, ...)
+  end
+  return M.show_impl(...)
+end
+
+function M.show_impl(t, focus)
   if not (t.buf and vim.api.nvim_buf_is_valid(t.buf)) then
     return t
   end

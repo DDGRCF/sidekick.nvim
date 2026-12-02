@@ -168,6 +168,22 @@ end
 ---@param saved sidekick.cli.WorkspaceAgent
 ---@return boolean?,string?
 function M.verify(tool, terminal, saved)
+  return require("sidekick.cli.perf").timed(
+    ("resume.verify %s %s"):format(
+      tool and tool.name or "?",
+      saved and saved.conversation and saved.conversation.id or "?"
+    ),
+    M.verify_impl,
+    tool,
+    terminal,
+    saved
+  )
+end
+
+---@param tool sidekick.cli.Tool
+---@param terminal sidekick.cli.Terminal
+---@param saved sidekick.cli.WorkspaceAgent
+function M.verify_impl(tool, terminal, saved)
   local adapter = tool.config.resume
   if type(adapter) == "table" and not vim.islist(adapter) and type(adapter.verify) == "function" then
     return call(adapter.verify, tool, terminal, saved.conversation, saved)
