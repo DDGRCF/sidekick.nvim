@@ -31,10 +31,6 @@ local function terminal_key(t)
   return require("sidekick.cli.panel").workspace_key(t)
 end
 
-local function logical(t)
-  return t.parent or t
-end
-
 ---@param reason? string
 ---@return boolean
 local function resume_blocked(reason)
@@ -68,7 +64,7 @@ function M.snapshot()
   for _, t in pairs(require("sidekick.cli.terminal").terminals) do
     local key = terminal_key(t)
     if wanted[key] then
-      local session = logical(t)
+      local session = Session.logical(t)
       agents[#agents + 1] = {
         key = key,
         tool = t.tool.name,
@@ -107,7 +103,7 @@ function M.save(opts)
 end
 
 local function matches(session, saved)
-  local base = logical(session)
+  local base = Session.logical(session)
   return session.tool.name == saved.tool
     and session.instance_id == saved.instance_id
     and Session.cwd({ cwd = session.cwd }) == Session.cwd({ cwd = saved.cwd })

@@ -1,10 +1,7 @@
+local Session = require("sidekick.cli.session")
 local Util = require("sidekick.util")
 
 local M = {}
-
-local function logical(session)
-  return session.parent or session
-end
 
 local function call(fn, ...)
   local ok, ret, reason = pcall(fn, ...)
@@ -21,7 +18,7 @@ end
 ---@param cb? fun(conversation: sidekick.cli.Conversation?)
 ---@return boolean handled
 function M.capture_async(session, cb)
-  session = logical(session)
+  session = Session.logical(session)
   local adapter = session.tool and session.tool.config.resume
   if type(adapter) ~= "table" or vim.islist(adapter) or type(adapter.capture_async) ~= "function" then
     return false
@@ -49,7 +46,7 @@ end
 ---@param session sidekick.cli.Session
 ---@return sidekick.cli.Conversation?
 function M.capture_cached(session)
-  session = logical(session)
+  session = Session.logical(session)
   local adapter = session.tool and session.tool.config.resume
   if type(adapter) == "table" and not vim.islist(adapter) then
     if type(adapter.capture_cached) == "function" then
@@ -68,7 +65,7 @@ end
 ---@return sidekick.cli.Conversation?
 function M.capture(session, opts)
   local attached = session
-  session = logical(attached)
+  session = Session.logical(attached)
   local adapter = session.tool.config.resume
   if type(adapter) == "table" and not vim.islist(adapter) and type(adapter.capture) == "function" then
     local capture_session = setmetatable({

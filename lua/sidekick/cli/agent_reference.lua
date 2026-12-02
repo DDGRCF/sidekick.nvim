@@ -11,14 +11,11 @@ M.root = Config.state("agent-references")
 
 ---@param session sidekick.cli.Session
 ---@return sidekick.cli.Session
-local function logical(session)
-  return session.parent or session
-end
 
 ---@param session sidekick.cli.Session
 ---@return sidekick.cli.Conversation?
 local function conversation(session)
-  local root = logical(session)
+  local root = Session.logical(session)
   return session.conversation or root.conversation
 end
 
@@ -42,7 +39,7 @@ end
 ---@param session sidekick.cli.Session
 ---@return string
 local function reference_id(session)
-  local root = logical(session)
+  local root = Session.logical(session)
   local value = session.instance_id or root.instance_id
   if type(value) == "string" and value:match("^[%w_.%-]+$") then
     return value
@@ -56,8 +53,8 @@ local function session_id(session)
   local current = conversation(session)
   return current and type(current.id) == "string" and current.id
     or session.instance_id
-    or logical(session).instance_id
-    or logical(session).id
+    or Session.logical(session).instance_id
+    or Session.logical(session).id
     or session.id
 end
 
@@ -72,7 +69,7 @@ end
 ---@param right sidekick.cli.Session
 ---@return boolean
 local function same(left, right)
-  left, right = logical(left), logical(right)
+  left, right = Session.logical(left), Session.logical(right)
   if left == right or (left.id ~= nil and left.id == right.id) then
     return true
   end
@@ -93,7 +90,7 @@ local function live()
     if not running(session) then
       return
     end
-    local root = logical(session)
+    local root = Session.logical(session)
     local key = root.instance_id or root.id or session.instance_id or session.id
     if key then
       if seen[key] then
@@ -115,7 +112,7 @@ end
 ---@param session sidekick.cli.Session
 ---@param value string
 local function matches(session, value)
-  local root = logical(session)
+  local root = Session.logical(session)
   local current = conversation(session)
   return session.id == value
     or session.instance_id == value
@@ -178,7 +175,7 @@ end
 ---@param supports_chunks? boolean
 ---@return string|snacks.picker.Highlight[]
 function M.format(session, supports_chunks)
-  local root = logical(session)
+  local root = Session.logical(session)
   local name = session.tool.name
   local title = one_line(session.title or root.title)
   local status = one_line(session.status or root.status or "idle")
@@ -271,11 +268,11 @@ function M.create(source, opts)
     ("- Agent: `%s`"):format(one_line(source.tool.name)),
     ("- Provider: `%s`"):format(provider),
     ("- Session: `%s`"):format(one_line(session_id(source))),
-    ("- Sidekick session: `%s`"):format(one_line(logical(source).id or source.id)),
+    ("- Sidekick session: `%s`"):format(one_line(Session.logical(source).id or source.id)),
     ("- Instance: `%s`"):format(ref),
     ("- Working directory: `%s`"):format(one_line(source.cwd)),
   }
-  local title = one_line(source.title or logical(source).title)
+  local title = one_line(source.title or Session.logical(source).title)
   if title ~= "" then
     table.insert(lines, 6, ("- Title: `%s`"):format(title))
   end
@@ -362,7 +359,7 @@ output = function(source, max_lines)
     local first = math.max(0, line_count - max_lines)
     return table.concat(vim.api.nvim_buf_get_lines(source.buf, first, line_count, false), "\n")
   end
-  local root = logical(source)
+  local root = Session.logical(source)
   local owner = type(source.dump) == "function" and source or type(root.dump) == "function" and root or nil
   if owner then
     local ok, ret = pcall(owner.dump, owner)
@@ -462,8 +459,8 @@ function M.send(source, target, opts)
     target:focus()
   end
   Util.emit("SidekickCliReference", {
-    source_id = logical(source).id or source.id,
-    target_id = logical(target).id or target.id,
+    source_id = Session.logical(source).id or source.id,
+    target_id = Session.logical(target).id or target.id,
     agent = source.tool.name,
     session = session_id(source),
     path = path,

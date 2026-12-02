@@ -127,8 +127,9 @@ function M:kill()
   if not self.mux_session then
     return false
   end
-  Util.exec({ "zellij", "delete-session", "-f", self.mux_session }, { notify = false })
-  return true
+  -- Report the real outcome: a missing or already-dead session makes the
+  -- muxer exit non-zero, and telling the user it was killed would be a lie.
+  return Util.exec({ "zellij", "delete-session", "-f", self.mux_session }, { notify = false }) ~= nil
 end
 
 function M.sessions()

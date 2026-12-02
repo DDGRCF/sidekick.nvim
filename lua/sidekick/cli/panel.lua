@@ -1496,15 +1496,20 @@ local function append_background_items(items)
     return
   end
   local Session = require("sidekick.cli.session")
+  -- De-duplicate against every live terminal, not only the tabs of the current
+  -- tabpage: `items` comes from one panel, so an agent attached in another
+  -- tabpage would otherwise be reported as a detached background session.
   local attached = {} ---@type table<string,boolean>
-  for _, item in ipairs(items) do
-    local t = item.terminal
-    if t and t.instance_id and (t.mux_backend or t.backend) then
+  for _, t in pairs(require("sidekick.cli.terminal").terminals) do
+    if t and not t.closed and t.instance_id then
       attached[t.instance_id] = true
     end
   end
   local ok, sessions = pcall(Session.sessions, { refresh = false })
   if not ok then
+    -- An empty background list and a failed scan look identical to the user;
+    -- keep the picker working but leave a trace.
+    Util.debug("Background session discovery failed", sessions)
     return
   end
   for _, session in ipairs(sessions or {}) do

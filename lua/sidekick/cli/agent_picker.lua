@@ -607,6 +607,157 @@ local function reopen(picker)
   end)
 end
 
+--- The picker's key handlers, kept out of `snacks()` so the picker definition
+--- reads as a definition. `deps` carries the three pieces of picker state the
+--- handlers must write back to (open handle, filter cursor, in-flight rename).
+---@param deps {picker:fun():any, refresh:fun(), update_title:fun(), start_rename:fun(),
+---  finish_rename:fun(boolean):boolean, confirm:fun(picker:any,item:any), state:table}
+---@return table<string, fun(picker:any, item:any)>
+local function picker_actions(deps)
+  local state = deps.state
+  return {
+
+    agent_confirm = function(picker, item)
+      if not deps.finish_rename(true) then
+        deps.confirm(picker, item)
+      end
+    end,
+    agent_fork = function(picker, item)
+      local agents = selected(picker, item)
+      if #agents ~= 1 then
+        return Util.warn("Select exactly one agent to fork")
+      end
+      local terminal = resolve(agents[1])
+      if not terminal then
+        return Util.warn("The selected agent is no longer available")
+      end
+      picker:close()
+      vim.schedule(function()
+        require("sidekick.cli").fork({ source = terminal, focus = true })
+      end)
+    end,
+    agent_cancel = function(picker)
+      if not deps.finish_rename(false) then
+        picker:norm(function()
+          picker:close()
+        end)
+      end
+    end,
+    agent_pin = function(picker, item)
+      for _, agent in ipairs(selected(picker, item)) do
+        if resolve(agent) then
+          Panel.pin(agent.id)
+        end
+      end
+      reopen(picker)
+    end,
+    agent_rename = function(picker, item)
+      deps.start_rename(selected(picker, item)[1])
+    end,
+    agent_close = function(picker, item)
+      for _, agent in ipairs(selected(picker, item)) do
+        if resolve(agent) then
+          Panel.close(agent.id)
+        end
+      end
+      reopen(picker)
+    end,
+    agent_detach = function(picker, item)
+      -- Detach keeps the agent process alive in the multiplexer: the nvim
+      -- client drops and the session shows up as detached for a later
+      -- `:Sidekick cli attach` or picker `<CR>`.
+      for _, agent in ipairs(selected(picker, item)) do
+        local terminal = resolve(agent)
+        if terminal then
+          require("sidekick.cli").detach({ id = agent.id })
+        end
+      end
+      reopen(picker)
+    end,
+    agent_kill = function(picker, item)
+      -- Kill destroys the background session for good. The destructive step
+      -- needs one confirmation per invocation, not per selected agent, so
+      -- the list is gathered first.
+      local ids = vim.tbl_map(function(agent)
+        return agent.id
+      end, selected(picker, item))
+      if #ids == 0 then
+        return
+      end
+      local function do_kill()
+        local Session = require("sidekick.cli.session")
+        local Terminal = require("sidekick.cli.terminal")
+        -- One discovery pass for the whole batch: `refresh = true` walks
+        -- every pane's process tree, so asking once per selected agent
+        -- would make a ten-item kill scan ten times.
+        local by_id, by_instance = {}, {}
+        for _, session in ipairs(Session.sessions({ refresh = true })) do
+          by_id[session.id] = session
+          if session.instance_id then
+            by_instance[session.instance_id] = session
+          end
+        end
+        local killed, failed = 0, {}
+        for _, id in ipairs(ids) do
+          local terminal = Terminal.get(id)
+          local session
+          if terminal and not terminal.closed then
+            -- Closing a mux-backed terminal only drops the nvim client; the
+            -- agent keeps running in the multiplexer, so kill its session
+            -- too. Capture the identity before close clears it.
+            local instance_id = terminal.instance_id
+            terminal:close()
+            session = instance_id and by_instance[instance_id] or nil
+          else
+            session = by_id[id]
+          end
+          if session and Session.kill(session) then
+            killed = killed + 1
+          else
+            failed[#failed + 1] = id
+          end
+        end
+        if #failed == 0 then
+          Util.info(("Killed %d session(s)"):format(killed))
+        else
+          Util.warn(("Killed %d of %d session(s); still running: %s"):format(killed, #ids, table.concat(failed, ", ")))
+        end
+      end
+      local prompt = #ids == 1 and ("Kill `%s` for good? "):format(ids[1])
+        or ("Kill %d sessions for good? "):format(#ids)
+      vim.ui.select({ "Kill", "Cancel" }, { prompt = prompt }, function(choice)
+        if choice == "Kill" then
+          do_kill()
+        end
+      end)
+      reopen(picker)
+    end,
+    agent_filter = function(picker)
+      if state.renaming then
+        return
+      end
+      state.filter_index = state.filter_index % #FILTERS + 1
+      deps.update_title()
+      picker:find({ refresh = true })
+    end,
+    agent_mark_read = function(picker, item)
+      for _, agent in ipairs(selected(picker, item)) do
+        local terminal = resolve(agent)
+        if terminal then
+          Activity.read(terminal)
+        end
+      end
+      deps.refresh()
+    end,
+    agent_cleanup = function(picker)
+      picker:close()
+      vim.schedule(function()
+        M.cleanup()
+      end)
+    end,
+  }
+end
+
 ---@param opts? sidekick.cli.AgentPickerOpts
 local function snacks(items, Snacks, opts)
   local picker, group
@@ -623,10 +774,13 @@ local function snacks(items, Snacks, opts)
   local preview_active_key
   local preview_views = {} ---@type table<string,vim.fn.winsaveview.ret>
   local refresh_pending = false
-  local filter_index = find_filter(opts and opts.filter) or 1
-  local renaming ---@type {agent:table,find:function,prompt:string|nil,title:string,pattern:string,search:string}|nil
+  local state = {
+    filter_index = find_filter(opts and opts.filter) or 1,
+    ---@type {agent:table,find:function,prompt:string|nil,title:string,pattern:string,search:string}|nil
+    renaming = nil,
+  }
   local function current_filter()
-    return FILTERS[filter_index]
+    return FILTERS[state.filter_index]
   end
   local function picker_title()
     local prefix = opts and opts.fork and "Fork Agent" or "Sidekick Agents"
@@ -722,12 +876,12 @@ local function snacks(items, Snacks, opts)
     return type(icon) == "string" and vim.trim(icon) or "↗"
   end
   local function finish_rename(commit)
-    if not renaming or not picker or picker.closed then
+    if not state.renaming or not picker or picker.closed then
       return false
     end
-    local state = renaming
+    local state = state.renaming
     local value = picker.input:get()
-    renaming = nil
+    state.renaming = nil
     picker.find = state.find
     picker.opts.prompt = state.prompt
     picker.title = state.title
@@ -740,7 +894,7 @@ local function snacks(items, Snacks, opts)
     return true
   end
   local function start_rename(agent)
-    if renaming or not picker or picker.closed or not agent then
+    if state.renaming or not picker or picker.closed or not agent then
       return
     end
     local terminal = resolve(agent)
@@ -751,7 +905,7 @@ local function snacks(items, Snacks, opts)
     if not input then
       return
     end
-    renaming = {
+    state.renaming = {
       agent = agent,
       find = picker.find,
       prompt = picker.opts.prompt,
@@ -772,7 +926,7 @@ local function snacks(items, Snacks, opts)
     picker:focus("input")
     if input.win and input.win:valid() then
       vim.schedule(function()
-        if picker and not picker.closed and renaming then
+        if picker and not picker.closed and state.renaming then
           picker:focus("input")
           vim.cmd("startinsert!")
         end
@@ -1026,137 +1180,17 @@ local function snacks(items, Snacks, opts)
       ensure_updates()
     end,
     confirm = confirm,
-    actions = {
-      agent_confirm = function(picker, item)
-        if not finish_rename(true) then
-          confirm(picker, item)
-        end
+    actions = picker_actions({
+      picker = function()
+        return picker
       end,
-      agent_fork = function(picker, item)
-        local agents = selected(picker, item)
-        if #agents ~= 1 then
-          return Util.warn("Select exactly one agent to fork")
-        end
-        local terminal = resolve(agents[1])
-        if not terminal then
-          return Util.warn("The selected agent is no longer available")
-        end
-        picker:close()
-        vim.schedule(function()
-          require("sidekick.cli").fork({ source = terminal, focus = true })
-        end)
-      end,
-      agent_cancel = function(picker)
-        if not finish_rename(false) then
-          picker:norm(function()
-            picker:close()
-          end)
-        end
-      end,
-      agent_pin = function(picker, item)
-        for _, agent in ipairs(selected(picker, item)) do
-          if resolve(agent) then
-            Panel.pin(agent.id)
-          end
-        end
-        reopen(picker)
-      end,
-      agent_rename = function(picker, item)
-        start_rename(selected(picker, item)[1])
-      end,
-      agent_close = function(picker, item)
-        for _, agent in ipairs(selected(picker, item)) do
-          if resolve(agent) then
-            Panel.close(agent.id)
-          end
-        end
-        reopen(picker)
-      end,
-      agent_detach = function(picker, item)
-        -- Detach keeps the agent process alive in the multiplexer: the nvim
-        -- client drops and the session shows up as detached for a later
-        -- `:Sidekick cli attach` or picker `<CR>`.
-        for _, agent in ipairs(selected(picker, item)) do
-          local terminal = resolve(agent)
-          if terminal then
-            require("sidekick.cli").detach({ id = agent.id })
-          end
-        end
-        reopen(picker)
-      end,
-      agent_kill = function(picker, item)
-        -- Kill destroys the background session for good. The destructive step
-        -- needs one confirmation per invocation, not per selected agent, so
-        -- the list is gathered first.
-        local ids = vim.tbl_map(function(agent)
-          return agent.id
-        end, selected(picker, item))
-        if #ids == 0 then
-          return
-        end
-        local function do_kill()
-          local Session = require("sidekick.cli.session")
-          local Terminal = require("sidekick.cli.terminal")
-          for _, id in ipairs(ids) do
-            local terminal = Terminal.get(id)
-            if terminal and not terminal.closed then
-              -- Closing a mux-backed terminal only drops the nvim client; the
-              -- agent keeps running in the multiplexer, so kill its session
-              -- too. Capture the identity before close clears it.
-              local instance_id = terminal.instance_id
-              terminal:close()
-              if instance_id then
-                for _, session in ipairs(Session.sessions({ refresh = false })) do
-                  if session.instance_id == instance_id then
-                    Session.kill(session)
-                    break
-                  end
-                end
-              end
-            else
-              for _, session in ipairs(Session.sessions({ refresh = true })) do
-                if session.id == id then
-                  Session.kill(session)
-                  break
-                end
-              end
-            end
-          end
-          Util.info(("Killed %d session(s)"):format(#ids))
-        end
-        local prompt = #ids == 1 and ("Kill `%s` for good? "):format(ids[1])
-          or ("Kill %d sessions for good? "):format(#ids)
-        vim.ui.select({ "Kill", "Cancel" }, { prompt = prompt }, function(choice)
-          if choice == "Kill" then
-            do_kill()
-          end
-        end)
-        reopen(picker)
-      end,
-      agent_filter = function(picker)
-        if renaming then
-          return
-        end
-        filter_index = filter_index % #FILTERS + 1
-        update_filter_title()
-        picker:find({ refresh = true })
-      end,
-      agent_mark_read = function(picker, item)
-        for _, agent in ipairs(selected(picker, item)) do
-          local terminal = resolve(agent)
-          if terminal then
-            Activity.read(terminal)
-          end
-        end
-        refresh()
-      end,
-      agent_cleanup = function(picker)
-        picker:close()
-        vim.schedule(function()
-          M.cleanup()
-        end)
-      end,
-    },
+      refresh = refresh,
+      update_title = update_filter_title,
+      start_rename = start_rename,
+      finish_rename = finish_rename,
+      confirm = confirm,
+      state = state,
+    }),
     win = {
       input = {
         keys = {

@@ -210,6 +210,26 @@ function M.switch(opts)
   require("sidekick.cli.panel").pick(opts)
 end
 
+--- Resolve an attached terminal by any name the user may have copied out of
+--- `:Sidekick cli sessions`: the terminal id (`terminal: ...`), the recorded
+--- session id/SID (`tmux ...`), or a bare instance id. `attach`/`kill` match
+--- discovered sessions by id and sid; detach has to accept the same names or
+--- the three commands disagree about what a name means.
+---@param id string
+---@return sidekick.cli.Terminal?
+local function attached_terminal(id)
+  local Terminal = require("sidekick.cli.terminal")
+  local direct = Terminal.get(id)
+  if direct and not direct.closed then
+    return direct
+  end
+  for _, t in pairs(Terminal.terminals) do
+    if not t.closed and (t.sid == id or (t.instance_id and t.instance_id == id)) then
+      return t
+    end
+  end
+end
+
 --- Attach to a live background session by session id, or open the picker.
 ---
 --- A session running in the multiplexer but not attached to this editor shows
@@ -227,7 +247,13 @@ function M.attach(opts)
   if not id or id == "" then
     return require("sidekick.cli.panel").pick({})
   end
-  local sessions = Session.sessions({ refresh = true })
+  -- Discovery walks every pane's process tree and reads state files; a
+  -- transient failure must surface as a message, not as a raw Lua error in
+  -- the middle of a user command.
+  local ok, sessions = pcall(Session.sessions, { refresh = true })
+  if not ok then
+    return Util.error(("Session discovery failed: %s"):format(sessions))
+  end
   for _, session in ipairs(sessions) do
     if session.id == id or session.sid == id then
       local state = State.get_state(session)
@@ -236,14 +262,11 @@ function M.attach(opts)
         -- Attaching twice: the wrapper terminal from the first attach is not
         -- reachable through the discovered session's id, so show it by the
         -- shared instance id instead of silently reporting success.
-        local Terminal = require("sidekick.cli.terminal")
-        for _, t in pairs(Terminal.terminals) do
-          if not t.closed and t.instance_id == session.instance_id then
-            t:show()
-            if t:is_running() then
-              t:focus()
-            end
-            break
+        local existing = attached_terminal(session.instance_id or "")
+        if existing then
+          existing:show()
+          if existing:is_running() then
+            existing:focus()
           end
         end
       end
@@ -272,9 +295,8 @@ end
 function M.detach(opts)
   opts = type(opts) == "string" and { id = opts } or opts or {}
   if opts.id then
-    local Terminal = require("sidekick.cli.terminal")
-    local terminal = Terminal.get(opts.id)
-    if terminal and not terminal.closed then
+    local terminal = attached_terminal(opts.id)
+    if terminal then
       -- Regular terminals are not tracked in Session._attached (only
       -- mux-attached clients are), so go through close directly: for a
       -- mux-backed terminal that detaches the client and the agent survives;
@@ -313,7 +335,10 @@ function M.kill(opts)
   if not id or id == "" then
     return Util.warn("Pass a session id: :Sidekick cli kill <sid> (see :Sidekick cli sessions)")
   end
-  local sessions = Session.sessions({ refresh = true })
+  local ok, sessions = pcall(Session.sessions, { refresh = true })
+  if not ok then
+    return Util.error(("Session discovery failed: %s"):format(sessions))
+  end
   local target
   for _, session in ipairs(sessions) do
     if session.id == id or session.sid == id then
@@ -325,19 +350,25 @@ function M.kill(opts)
   -- nvim job, and for a mux-backed terminal the multiplexer session must die
   -- as well or the agent survives as a detached background session.
   local Terminal = require("sidekick.cli.terminal")
-  local attached = Terminal.get(id)
-  if not target and attached and not attached.closed then
+  local attached = attached_terminal(id)
+  if not target and attached then
     local instance_id = attached.instance_id
     attached:close()
+    local session
     if instance_id then
-      for _, session in ipairs(sessions) do
-        if session.instance_id == instance_id then
-          Session.kill(session)
+      for _, candidate in ipairs(sessions) do
+        if candidate.instance_id == instance_id then
+          session = candidate
           break
         end
       end
     end
-    return Util.info(("Killed `%s`"):format(id))
+    if session and Session.kill(session) then
+      return Util.info(("Killed `%s`"):format(id))
+    end
+    -- The nvim client is gone but no background process was destroyed: say so
+    -- instead of claiming a kill that did not happen.
+    return Util.warn(("Closed `%s`, but it has no multiplexer session to kill"):format(id))
   end
   if not target then
     return Util.warn(("No live session matches `%s`"):format(id))

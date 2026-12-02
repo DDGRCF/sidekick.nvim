@@ -269,6 +269,16 @@ function M.generation()
   return Registry.generation()
 end
 
+--- The session that owns the conversation. A sidekick-spawned wrapper (a
+--- terminal layered over a mux client) delegates to its parent; everything
+--- else is its own root. Callers that read identity, conversation or state
+--- files must go through this, not the wrapper.
+---@param session sidekick.cli.Session
+---@return sidekick.cli.Session
+function M.logical(session)
+  return session.parent or session
+end
+
 --- Kill a session's backing multiplexer process. Detaching merely drops the
 --- nvim-side client; this stops the agent for good. Works for sessions that
 --- are attached here and for live background sessions discovered through the
