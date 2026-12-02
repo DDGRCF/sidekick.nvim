@@ -17,7 +17,7 @@ payload="$(cat)"
 # fall back to a per-tool catch-all when absent.
 sid="$(printf '%s' "$payload" | python3 -c 'import sys,json
 try:
-  d=json.load(sys.stdin); print(d.get("session_id") or d.get("conversation_id") or "")
+  d=json.load(sys.stdin); print(d.get("session_id") or d.get("sessionId") or d.get("conversation_id") or d.get("conversationId") or "")
 except Exception: print("")' 2>/dev/null || true)"
 sid="${sid:-unknown}"
 # sanitize: session ids are uuids, but never trust input for a path component

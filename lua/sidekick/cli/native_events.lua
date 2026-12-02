@@ -82,7 +82,7 @@ local EXACT_MAP = {
   PreCompact = "working",
   PreInvocation = "working",
   Stop = "done",
-  PostInvocation = "done",
+  PostInvocation = "working",
   Notification = "waiting",
   PermissionRequest = "waiting",
   SessionStart = "idle",
@@ -120,7 +120,7 @@ local EXACT_MAP = {
 ---@return string? name
 function M.map_event(event)
   local name = type(event) == "string" and event
-    or type(event) == "table" and (event.hook_event_name or event.event or event.type or event.name)
+    or type(event) == "table" and (event.hook_event_name or event.hookEventName or event.event or event.type or event.name)
     or nil
   if type(name) ~= "string" or name == "" then
     return
@@ -164,7 +164,7 @@ local function process_line(file, path, line, emit)
   if name == "session_start" and type(payload.id) == "string" and payload.id ~= "" then
     file.session_id = payload.id
   end
-  local session_id = payload.session_id or payload.sessionId
+  local session_id = payload.session_id or payload.sessionId or payload.conversationId
   if type(session_id) ~= "string" and name == "session_start" then
     session_id = payload.id
   end

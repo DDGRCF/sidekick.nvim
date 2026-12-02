@@ -70,7 +70,7 @@ describe("cli native events", function()
       { "PostToolUse", "working" },
       { "PreInvocation", "working" },
       { "Stop", "done" },
-      { "PostInvocation", "done" },
+      { "PostInvocation", "working" },
       { "agent_settled", "done" },
       { "Notification", "waiting" },
       { "PermissionRequest", "waiting" },
@@ -92,6 +92,7 @@ describe("cli native events", function()
     assert.is_nil((Native.map_event("text_delta")))
     assert.is_nil((Native.map_event("turn_end")))
     assert.are.equal("working", (Native.map_event({ hook_event_name = "UserPromptSubmit", prompt = "secret" })))
+    assert.are.equal("working", (Native.map_event({ hookEventName = "PostInvocation", conversationId = "c1" })))
   end)
 
   it("reads JSONL incrementally and ignores unmapped rows", function()
