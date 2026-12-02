@@ -95,6 +95,18 @@ M.commands = {
     close = function(opts)
       require("sidekick.cli").close(opts)
     end,
+    attach = function(opts)
+      require("sidekick.cli").attach(opts)
+    end,
+    detach = function(opts)
+      require("sidekick.cli").detach(opts)
+    end,
+    kill = function(opts)
+      require("sidekick.cli").kill(opts)
+    end,
+    sessions = function(opts)
+      require("sidekick.cli").sessions(opts)
+    end,
     focus = function(opts)
       require("sidekick.cli").focus(opts)
     end,
@@ -191,6 +203,25 @@ function M.parse(str, opts)
       if args then
         args.name = name
       end
+      return cmd, args
+    end
+    -- attach/detach/kill take a bare positional session id (and ids like
+    -- `tmux 1057011` contain spaces, which the Lua-expression argparser cannot
+    -- read back), so the first word is the id and the rest are key=value args.
+    if
+      M.commands.cli
+      and (cmd == M.commands.cli.attach or cmd == M.commands.cli.detach or cmd == M.commands.cli.kill)
+      and parts[1]
+      and not parts[1]:find("=", 1, true)
+    then
+      local id = table.remove(parts, 1)
+      -- A mux session id contains spaces; everything up to the first key=value
+      -- pair is the id, so re-join the words the parser split apart.
+      while parts[1] and not parts[1]:find("=", 1, true) do
+        id = id .. " " .. table.remove(parts, 1)
+      end
+      local args = M.argparse(table.concat(parts, " "), opts) or {}
+      args.id = id
       return cmd, args
     end
     return cmd, M.argparse(table.concat(parts, " "), opts)

@@ -527,6 +527,77 @@ describe("cli sessions", function()
     assert.is_false(prepared)
   end)
 
+  it("kills a mux session through its backend", function()
+    local Session = require("sidekick.cli.session")
+    local killed = {}
+    -- Real backends set `M.__index = M` (see session/tmux.lua): a session's
+    -- metatable IS the backend module, so without __index the session cannot
+    -- see the backend's methods at all.
+    local backend = {
+      __index = nil,
+      sessions = function()
+        return {}
+      end,
+      attach = function(self)
+        return { cmd = { "true", tostring(self.mux_session) } }
+      end,
+      kill = function(self)
+        killed[#killed + 1] = self.mux_session
+        return true
+      end,
+    }
+    backend.__index = backend
+    local old_backends = Session.backends
+    local old_did_setup = Session.did_setup
+    -- Register through M.register instead of writing the table directly:
+    -- Session.new re-runs setup(), which would wipe a hand-rolled entry and
+    -- leave the session without its kill method.
+    Session.register("kill-test", backend)
+
+    local session = Session.new({
+      tool = "codex",
+      backend = "kill-test",
+      mux_session = "kill-me-" .. tostring(vim.uv.hrtime()),
+      started = true,
+      hidden = true,
+    })
+
+    local ok, err = pcall(function()
+      assert.is_true(Session.kill(session))
+      -- A backend without kill support reports no-op instead of erroring.
+      local plain = Session.new({ tool = "codex", backend = "terminal", hidden = true })
+      assert.is_false(Session.kill(plain))
+      plain:close()
+    end)
+
+    assert.is_true(ok, err)
+    assert.are.same({ session.mux_session }, killed)
+  end)
+
+  it("attaches by recorded mux session name even when it is not a sidekick sid", function()
+    -- A session started by an earlier editor instance (or a user's own tmux
+    -- invocation) has an arbitrary session name; the explicit attach path
+    -- must still produce an attach command instead of silently doing nothing.
+    local tmux = Session.backends and Session.backends.tmux
+    if not tmux then
+      return -- mux backends are unavailable in this environment
+    end
+    -- Inherit from the tmux module (not its base metatable): attach lives on
+    -- the module table, so __index must point at it.
+    local session = setmetatable({
+      tool = { name = "codex", cmd = { "codex" }, config = {} },
+      cwd = vim.fn.getcwd(),
+      sid = "codex somehash",
+      id = "tmux 424242",
+      mux_session = "codex arbitrary-name-424242",
+      started = true,
+      tmux_pid = nil,
+    }, { __index = tmux })
+    local cmd = session:attach()
+    assert.is_truthy(cmd)
+    assert.are.same({ "tmux", "attach-session", "-t", "codex arbitrary-name-424242" }, cmd.cmd)
+  end)
+
   it("rolls back a hidden terminal when its cwd no longer exists", function()
     local Terminal = require("sidekick.cli.terminal")
     local cwd = vim.fn.tempname() .. "/missing"

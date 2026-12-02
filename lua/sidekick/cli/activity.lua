@@ -30,7 +30,7 @@ local function is_echo(terminal, output)
   return output:find(submit.text, 1, true) ~= nil and #output <= #submit.text + 32
 end
 
----@alias sidekick.cli.ActivityStatus "idle"|"starting"|"working"|"waiting"|"done"|"error"
+---@alias sidekick.cli.ActivityStatus "idle"|"starting"|"working"|"waiting"|"done"|"error"|"detached"
 ---@alias sidekick.cli.ActivityEventType "input"|"output"|"ready"|"exit"
 
 local function is_focused(terminal)

@@ -18,7 +18,7 @@ Most AI plugins in Neovim either offer single inline ghost-text completions **or
 
 **OmniPilot bridges both worlds into a unified AI execution layer**:
 1. **Keystroke-level Intelligence**: Real-time **Copilot Next Edit Suggestions (NES)** with rich word- & char-level diffs, AST-aware hunks, and floating side-by-side interactive reviews.
-2. **Multi-Agent CLI Workbench**: Run **Claude Code, OpenAI Codex, Antigravity, Pi, Grok, Copilot CLI, OpenCode, and Cursor** simultaneously in tabbed Neovim terminal panes with mouse support, zoom toggle (`<M-z>`), unread badges, and auto file reloading.
+2. **Multi-Agent CLI Workbench**: Run **Claude Code, OpenAI Codex, Antigravity, Pi, Grok, Copilot CLI, OpenCode, and Cursor** simultaneously in tabbed Neovim terminal panes with mouse support, zoom toggle (`<a-z>`), unread badges, and auto file reloading.
 3. **Cross-Agent Fork & Reference**: Fork a running conversation across different AI models (`<A-f>`) or pipe output from one agent directly into another (`<A-a>`).
 4. **Resilient Session Multiplexing**: Native `tmux` and `zellij` session persistence so your heavy background agents never drop connection when Neovim exits.
 
@@ -57,9 +57,9 @@ From keystroke suggestion to autonomous task execution and session restore.
 
 - **🤖 Multi-Agent CLI Command Center**
   - 🗂️ **Tabbed Agent Workspace**: Multi-tab terminal container with custom winbar icons, status indicators (`idle ○`, `working ●`, `waiting ◐`, `done ✓`, `error !`), and unread markers.
-  - 🔍 **Rich Agent Picker**: Fast fuzzy picker (`<leader>aa` / `<leader>bj`) with filter tabs (`All`, `Open`, `Working`, `Done`, `Errors`, `Pinned`) and terminal preview tails.
+  - 🔍 **Rich Agent Picker**: Fast fuzzy picker (`<a-s>` / `<c-g>` in terminal mode) with filter tabs (`All`, `Open`, `Working`, `Done`, `Errors`, `Pinned`) and terminal preview tails.
   - 🔀 **Cross-Agent Fork & Reference**: Fork conversations between different AI tools (`<A-f>`) or reference another agent's session output (`<A-a>`).
-  - ⤢ **Terminal Zoom & Resize**: One-key full-height zoom toggle (`<leader>bz` or `<M-z>`) and interactive size adjustment.
+  - ⤢ **Terminal Zoom & Resize**: One-key full-height zoom toggle (`<a-z>`) and interactive size adjustment.
   - 🧠 **Context-Aware Prompt Injection**: Pass `{selection}`, `{file}`, `{diagnostics}`, `{treesitter_scope}`, and git diffs with `<C-p>`.
   - 🔄 **Live Buffer Auto-Reloading**: Automatically detects when background AI tools modify your files and refreshes the buffers safely.
   - 💾 **Workspace State Persistence**: Remembers active agent tabs and restores sessions automatically or on-demand.
@@ -398,6 +398,9 @@ local defaults = {
           waiting = "◐",
           done = "✓",
           error = "!",
+          -- Live in the multiplexer but not attached to this editor; `<CR>`
+          -- from the agent picker reattaches it.
+          detached = "⏸",
         },
       },
       --- CLI Tool Keymaps (default mode is `t`)
@@ -420,7 +423,8 @@ local defaults = {
         agent_next_b  = { "]b"          , "next"            , mode = "n", desc = "next agent" },
         agent_move_l  = { "[B"          , "move_prev"       , mode = "n", desc = "move agent tab left" },
         agent_move_r  = { "]B"          , "move_next"       , mode = "n", desc = "move agent tab right" },
-        agent_pick    = { "<leader>bj"  , "pick"            , mode = "n", desc = "pick an agent" },
+        agent_pick_t  = { "<a-s>"       , "pick"            , mode = "t", desc = "pick an agent" },
+        agent_pick_c  = { "<c-g>"       , "pick"            , mode = "t", desc = "pick an agent" },
         agent_ref     = { "<leader>ba"  , "reference"       , mode = "n", desc = "reference another running agent" },
         agent_fork    = { "<leader>bf"  , "fork"            , mode = "n", desc = "fork the current agent conversation" },
         scroll_up     = { "<a-u>"       , "scroll_up"       , mode = "nt", desc = "scroll agent output up" },
@@ -439,8 +443,8 @@ local defaults = {
         panel_widen   = { "<m-right>"   , "panel_widen"     , mode = "n", desc = "make agent container wider" },
         panel_shorter = { "<m-down>"    , "panel_shorter"   , mode = "n", desc = "make agent container shorter" },
         panel_taller  = { "<m-up>"      , "panel_taller"    , mode = "n", desc = "make agent container taller" },
-        panel_zoom    = { "<leader>bz"  , "panel_zoom"      , mode = "n", desc = "toggle agent container zoom" },
-        panel_zoom_t  = { "<m-z>"       , "panel_zoom"      , mode = "t", desc = "toggle agent container zoom" },
+        panel_zoom    = { "<a-z>"       , "panel_zoom"      , mode = "n", desc = "toggle agent container zoom" },
+        panel_zoom_t  = { "<a-z>"       , "panel_zoom"      , mode = "t", desc = "toggle agent container zoom" },
         -- Navigate windows in terminal mode. Only active when:
         -- * layout is not "float"
         -- * there is another window in the direction
@@ -751,7 +755,7 @@ and the hidden counts are shown. The active agent receives prompts first, so nor
 send/prompt actions do not ask for a target again.
 
 Use `:Sidekick cli new [tool]` to start another agent and `:Sidekick cli switch` (or
-`<leader>bj`) for fuzzy tab selection. Add `filter=attention` to jump directly to agents
+`<a-s>`) for fuzzy tab selection. Add `filter=attention` to jump directly to agents
 that are unread, waiting for input, or failed; command-line completion lists every
 available filter. Tab status is `○` idle, `◌` starting, `●` working, `◐` waiting,
 `✓` done, and `!` error. Background output gets an unread marker until the agent is
@@ -800,6 +804,24 @@ its prompt.
 <!-- api_cli:start -->
 
 <table><tr><th>Cmd</th><th>Lua</th></tr>
+<tr><td><code>:Sidekick cli attach</code> Attach to a live background session by session id, or open the picker.
+
+A session running in the multiplexer but not attached to this editor shows
+up with a "detached" marker; `:Sidekick cli attach <sid>` (or `<CR>` on it
+in the picker) reattaches the nvim client to the existing process.
+
+```vim
+:Sidekick cli attach            " open the agent picker
+:Sidekick cli attach <sid>      " attach that exact session
+```</td><td>
+
+
+```lua
+---@param opts? {id?:string, cwd?:string}
+require("sidekick.cli").attach(opts)
+```
+
+</td></tr>
 <tr><td><code>:Sidekick cli close</code> </td><td>
 
 
@@ -807,6 +829,25 @@ its prompt.
 ---@param opts? sidekick.cli.Hide
 ---@overload fun(name: string)
 require("sidekick.cli").close(opts)
+```
+
+</td></tr>
+<tr><td><code>:Sidekick cli detach</code> Detach a session from this editor without stopping the agent.
+
+For a mux-backed session this drops the nvim client and the agent keeps
+running in the background (reattach with `:Sidekick cli attach`). For a
+plain terminal session there is no background process to keep, so this
+behaves like `close` and the agent stops.
+
+```vim
+:Sidekick cli detach            " detach the active agent
+:Sidekick cli detach <sid>      " detach that session
+```</td><td>
+
+
+```lua
+---@param opts? {id?:string, cwd?:string}
+require("sidekick.cli").detach(opts)
 ```
 
 </td></tr>
@@ -836,6 +877,23 @@ require("sidekick.cli").fork(opts)
 ---@param opts? sidekick.cli.Hide
 ---@overload fun(name: string)
 require("sidekick.cli").hide(opts)
+```
+
+</td></tr>
+<tr><td><code>:Sidekick cli kill</code> Kill a session's agent process for good, attached or not.
+
+Killing a live background session is destructive: confirm before the
+multiplexer session is destroyed. `:Sidekick cli kill` without an id
+refuses to run rather than guessing which agent you meant.
+
+```vim
+:Sidekick cli kill <sid>        " confirm, then kill
+```</td><td>
+
+
+```lua
+---@param opts? {id?:string, force?:boolean}
+require("sidekick.cli").kill(opts)
 ```
 
 </td></tr>
@@ -940,6 +998,16 @@ require("sidekick.cli").select(opts)
 ---@param opts? sidekick.cli.Send
 ---@overload fun(msg:string)
 require("sidekick.cli").send(opts)
+```
+
+</td></tr>
+<tr><td><code>:Sidekick cli sessions</code> List every session sidekick knows about: attached, detached (live in the
+mux server), with the id `:Sidekick cli attach/detach/kill` accept.</td><td>
+
+
+```lua
+---@param opts? {cwd?:string}
+require("sidekick.cli").sessions(opts)
 ```
 
 </td></tr>
@@ -1127,7 +1195,7 @@ grouped below; terminal mode is used unless another mode is stated.
   In normal mode, `q` and `<C-q>` hide the container; in terminal mode, `<C-q>` enters
   normal mode.
 - Agent navigation in normal mode: `<S-h>`/`[b` and `<S-l>`/`]b` select the previous or
-  next agent; `[B` and `]B` reorder tabs; `<leader>bj` opens the agent switcher;
+  next agent; `[B` and `]B` reorder tabs; `<a-s>` or `<c-g>` (terminal mode) opens the agent switcher;
   `<leader>bb` or leader + backtick returns to the previously active agent.
 - Agent actions in normal mode: `<leader>ba` references, `<leader>bf` forks,
   `<leader>bp` pins, and `<leader>bd` closes the current agent. `<leader>bo`,
@@ -1168,7 +1236,7 @@ grouped below; terminal mode is used unless another mode is stated.
 ### macOS Alt keys
 
 Every default `<m-…>` keymap (`<m-u>`/`<m-d>` scroll, `<m-a>` reference, `<m-f>` fork,
-`<m-z>` zoom, `<m-left>`/`<m-right>`/`<m-up>`/`<m-down>` panel resize) needs the terminal to send
+`<a-z>` zoom, `<m-left>`/`<m-right>`/`<m-up>`/`<m-down>` panel resize) needs the terminal to send
 `Option` as `ESC` (Alt). macOS only does that when the terminal is configured for it.
 
 Neovim must also see `macmeta` enabled — that is the `Option` → `Alt` gate on macOS builds,

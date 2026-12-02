@@ -100,6 +100,22 @@ describe("commands", function()
         expected_args = { filter = "attention" },
       },
       {
+        name = "takes a bare positional session id with spaces for attach",
+        input = "cli attach tmux 1057011 force=true",
+        expect_command = function()
+          return Commands.commands.cli.attach
+        end,
+        expected_args = { id = "tmux 1057011", force = true },
+      },
+      {
+        name = "takes a bare positional session id for kill",
+        input = "cli kill terminal: codex abc",
+        expect_command = function()
+          return Commands.commands.cli.kill
+        end,
+        expected_args = { id = "terminal: codex abc" },
+      },
+      {
         name = "completes root commands",
         input = "",
         expected_completions = { "cli", "nes" },
@@ -112,7 +128,7 @@ describe("commands", function()
       {
         name = "filters by prefix",
         input = "cli s",
-        expected_completions = { "select", "show", "send", "status", "switch", "sync" },
+        expected_completions = { "select", "send", "sessions", "show", "status", "switch", "sync" },
       },
       {
         name = "includes fork in cli completions",
@@ -167,7 +183,7 @@ describe("commands", function()
       {
         name = "suggests subcommands",
         input = "Sidekick cli s",
-        expected = { "select", "show", "send", "status", "switch", "sync" },
+        expected = { "select", "send", "sessions", "show", "status", "switch", "sync" },
       },
       {
         name = "suggests tools for a new agent",

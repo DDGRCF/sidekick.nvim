@@ -12,7 +12,11 @@ local PANE_FORMAT =
 
 ---@return sidekick.cli.terminal.Cmd?
 function M:attach()
-  if self:is_session() then
+  -- Attach by the recorded session name, not only sidekick-named sessions: a
+  -- session started outside this editor (or in a previous instance) still has
+  -- a live process worth reattaching, and the explicit attach path is the
+  -- user asking for exactly that.
+  if self.mux_session then
     return { cmd = { "tmux", "attach-session", "-t", self.mux_session } }
   end
 end
@@ -74,6 +78,17 @@ end
 
 function M:is_running()
   return self.tmux_pid and vim.api.nvim_get_proc(self.tmux_pid) ~= nil
+end
+
+--- Kill the backing tmux session. Unlike `close` on the nvim side, which only
+--- detaches the client, this stops the agent process for good.
+---@return boolean killed
+function M:kill()
+  if not self.mux_session then
+    return false
+  end
+  Util.exec({ "tmux", "kill-session", "-t", self.mux_session }, { notify = false })
+  return true
 end
 
 ---@param ret string[]

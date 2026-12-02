@@ -234,7 +234,15 @@ end
 function M.detach(state)
   if state.session and state.attached then
     if state.terminal then
+      -- A mux-backed terminal keeps its process alive after close: say so,
+      -- otherwise "closed" reads as if the agent had died.
+      local backend = state.terminal.mux_backend or state.terminal.backend
       state.terminal:close()
+      if backend and backend ~= "terminal" then
+        Util.info(
+          ("Detached from `%s` — it keeps running; reattach with `:Sidekick cli attach`"):format(state.tool.name)
+        )
+      end
     else
       Session.detach(state.session)
       Util.info("Detached from `" .. state.tool.name .. "`")

@@ -1488,6 +1488,56 @@ function M.close_panel()
   M.hide()
 end
 
+--- Live multiplexer sessions this editor has not attached. Without this entry
+--- a session left running in the background (nvim restarted, agent detached)
+--- is invisible to the picker, and the only way back is a raw `tmux attach`.
+local function append_background_items(items)
+  if not Config.cli.mux.enabled then
+    return
+  end
+  local Session = require("sidekick.cli.session")
+  local attached = {} ---@type table<string,boolean>
+  for _, item in ipairs(items) do
+    local t = item.terminal
+    if t and t.instance_id and (t.mux_backend or t.backend) then
+      attached[t.instance_id] = true
+    end
+  end
+  local ok, sessions = pcall(Session.sessions, { refresh = false })
+  if not ok then
+    return
+  end
+  for _, session in ipairs(sessions or {}) do
+    local alive = type(session.is_running) == "function" and session:is_running()
+    if alive and not attached[session.instance_id] then
+      -- A pseudo terminal gives `enrich` the fields it reads from real
+      -- terminals; `resolve` still returns nil for these ids, so every
+      -- attached-only action safely ignores them.
+      local pseudo = {
+        tool = session.tool,
+        cwd = session.cwd,
+        status = "detached",
+        instance_id = session.instance_id,
+        title = session.title,
+        backend = session.backend,
+        mux_backend = session.backend,
+      }
+      items[#items + 1] = {
+        id = session.id,
+        label = ("⏸ %s: %s"):format(
+          session.tool and session.tool.name or "agent",
+          session.title or vim.fn.fnamemodify(session.cwd or "", ":t")
+        ),
+        key = ("detached %s %s"):format(session.tool and session.tool.name or "agent", session.id),
+        terminal = pseudo, ---@diagnostic disable-line
+        detached = true,
+        session = session,
+        unread = false,
+      }
+    end
+  end
+end
+
 ---@return {id:string,label:string,key:string,terminal:sidekick.cli.Terminal,unread:boolean}[]
 function M.picker_items()
   local p = panel()
@@ -1520,6 +1570,7 @@ function M.picker_items()
       unread = t._sidekick_unread == true,
     }
   end
+  append_background_items(items)
   History.sort(items, "agents", function(item)
     return item.key
   end)

@@ -269,6 +269,27 @@ function M.generation()
   return Registry.generation()
 end
 
+--- Kill a session's backing multiplexer process. Detaching merely drops the
+--- nvim-side client; this stops the agent for good. Works for sessions that
+--- are attached here and for live background sessions discovered through the
+--- mux server. Terminal-backend sessions die with `Terminal:close`, so this
+--- only routes to backends that own an external process.
+---@param session sidekick.cli.Session
+---@return boolean killed
+function M.kill(session)
+  if type(session.kill) == "function" then
+    local killed = session:kill()
+    if killed then
+      Registry.invalidate()
+      vim.schedule(function()
+        Util.emit("SidekickCliKill", { id = session.id })
+      end)
+    end
+    return killed
+  end
+  return false
+end
+
 ---@param session sidekick.cli.Session
 function M.detach(session)
   if M._attached[session.id] then

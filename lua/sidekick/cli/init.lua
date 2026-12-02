@@ -210,6 +210,195 @@ function M.switch(opts)
   require("sidekick.cli.panel").pick(opts)
 end
 
+--- Attach to a live background session by session id, or open the picker.
+---
+--- A session running in the multiplexer but not attached to this editor shows
+--- up with a "detached" marker; `:Sidekick cli attach <sid>` (or `<CR>` on it
+--- in the picker) reattaches the nvim client to the existing process.
+---
+--- ```vim
+--- :Sidekick cli attach            " open the agent picker
+--- :Sidekick cli attach <sid>      " attach that exact session
+--- ```
+---@param opts? {id?:string, cwd?:string}
+function M.attach(opts)
+  opts = opts or {}
+  local id = type(opts) == "string" and opts or opts.id
+  if not id or id == "" then
+    return require("sidekick.cli.panel").pick({})
+  end
+  local sessions = Session.sessions({ refresh = true })
+  for _, session in ipairs(sessions) do
+    if session.id == id or session.sid == id then
+      local state = State.get_state(session)
+      local _, attached_now = State.attach(state, { show = true, focus = true })
+      if not attached_now then
+        -- Attaching twice: the wrapper terminal from the first attach is not
+        -- reachable through the discovered session's id, so show it by the
+        -- shared instance id instead of silently reporting success.
+        local Terminal = require("sidekick.cli.terminal")
+        for _, t in pairs(Terminal.terminals) do
+          if not t.closed and t.instance_id == session.instance_id then
+            t:show()
+            if t:is_running() then
+              t:focus()
+            end
+            break
+          end
+        end
+      end
+      return state
+    end
+  end
+  local names = {}
+  for _, session in ipairs(sessions) do
+    names[#names + 1] = session.id
+  end
+  Util.warn(("No live session matches `%s`. Live sessions: %s"):format(id, table.concat(names, ", ")))
+end
+
+--- Detach a session from this editor without stopping the agent.
+---
+--- For a mux-backed session this drops the nvim client and the agent keeps
+--- running in the background (reattach with `:Sidekick cli attach`). For a
+--- plain terminal session there is no background process to keep, so this
+--- behaves like `close` and the agent stops.
+---
+--- ```vim
+--- :Sidekick cli detach            " detach the active agent
+--- :Sidekick cli detach <sid>      " detach that session
+--- ```
+---@param opts? {id?:string, cwd?:string}
+function M.detach(opts)
+  opts = type(opts) == "string" and { id = opts } or opts or {}
+  if opts.id then
+    local Terminal = require("sidekick.cli.terminal")
+    local terminal = Terminal.get(opts.id)
+    if terminal and not terminal.closed then
+      -- Regular terminals are not tracked in Session._attached (only
+      -- mux-attached clients are), so go through close directly: for a
+      -- mux-backed terminal that detaches the client and the agent survives;
+      -- for a plain terminal the process necessarily dies with it.
+      local backend = terminal.mux_backend or terminal.backend
+      terminal:close()
+      if backend and backend ~= "terminal" then
+        Util.info(
+          ("Detached from `%s` — it keeps running; reattach with `:Sidekick cli attach`"):format(terminal.tool.name)
+        )
+      else
+        Util.info(("Closed `%s`"):format(terminal.tool.name))
+      end
+      return
+    end
+    return Util.warn(("No attached session matches `%s`"):format(opts.id))
+  end
+  State.with(State.detach, {
+    filter = Util.merge(opts.filter, { terminal = true }),
+  })
+end
+
+--- Kill a session's agent process for good, attached or not.
+---
+--- Killing a live background session is destructive: confirm before the
+--- multiplexer session is destroyed. `:Sidekick cli kill` without an id
+--- refuses to run rather than guessing which agent you meant.
+---
+--- ```vim
+--- :Sidekick cli kill <sid>        " confirm, then kill
+--- ```
+---@param opts? {id?:string, force?:boolean}
+function M.kill(opts)
+  opts = opts or {}
+  local id = type(opts) == "string" and opts or opts.id
+  if not id or id == "" then
+    return Util.warn("Pass a session id: :Sidekick cli kill <sid> (see :Sidekick cli sessions)")
+  end
+  local sessions = Session.sessions({ refresh = true })
+  local target
+  for _, session in ipairs(sessions) do
+    if session.id == id or session.sid == id then
+      target = session
+      break
+    end
+  end
+  -- An attached terminal id is a valid kill target too: closing stops the
+  -- nvim job, and for a mux-backed terminal the multiplexer session must die
+  -- as well or the agent survives as a detached background session.
+  local Terminal = require("sidekick.cli.terminal")
+  local attached = Terminal.get(id)
+  if not target and attached and not attached.closed then
+    local instance_id = attached.instance_id
+    attached:close()
+    if instance_id then
+      for _, session in ipairs(sessions) do
+        if session.instance_id == instance_id then
+          Session.kill(session)
+          break
+        end
+      end
+    end
+    return Util.info(("Killed `%s`"):format(id))
+  end
+  if not target then
+    return Util.warn(("No live session matches `%s`"):format(id))
+  end
+  local function do_kill()
+    -- Close the attached nvim client first so the dying session cannot leave a
+    -- stuck buffer behind. Terminal ids and session ids are different strings,
+    -- so the client is matched by the shared instance id.
+    for _, t in pairs(Terminal.terminals) do
+      if not t.closed and t.instance_id == target.instance_id then
+        t:close()
+        break
+      end
+    end
+    if Session.kill(target) then
+      return Util.info(("Killed `%s`"):format(target.id))
+    end
+    Util.warn(("`%s` has no background process to kill; it is a plain terminal session"):format(target.id))
+  end
+  if opts.force then
+    return do_kill()
+  end
+  vim.ui.select({ "Kill " .. target.id, "Cancel" }, { prompt = "Kill this session for good? " }, function(choice)
+    if choice and choice ~= "Cancel" then
+      do_kill()
+    end
+  end)
+end
+
+--- List every session sidekick knows about: attached, detached (live in the
+--- mux server), with the id `:Sidekick cli attach/detach/kill` accept.
+---@param opts? {cwd?:string}
+function M.sessions(opts)
+  opts = opts or {}
+  local cwd = Session.cwd({ cwd = opts.cwd })
+  local Terminal = require("sidekick.cli.terminal")
+  local lines = { ("Sessions (cwd: %s)"):format(vim.fn.fnamemodify(cwd, ":~")) }
+  -- Terminal ids ("terminal: <sid>") and discovered session ids ("tmux <pid>")
+  -- live in different spaces; the instance id is the shared identity.
+  local attached = {} ---@type table<string,boolean>
+  for _, t in pairs(Terminal.terminals) do
+    if not t.closed then
+      lines[#lines + 1] = ("  attached   %-24s %s"):format(t.id, t.tool.name)
+      if t.instance_id then
+        attached[t.instance_id] = true
+      end
+    end
+  end
+  local found = Session.sessions({ refresh = true })
+  for _, session in ipairs(found) do
+    if not attached[session.instance_id] then
+      lines[#lines + 1] = ("  detached   %-24s %s"):format(session.id, session.tool and session.tool.name or "?")
+    end
+  end
+  if #lines == 1 then
+    lines[#lines + 1] = "  (no live sessions)"
+  end
+  Util.info(lines)
+  return found
+end
+
 --- Save or restore persistent agent conversations and panel layout.
 ---
 --- ```vim

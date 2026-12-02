@@ -31,6 +31,7 @@ local FILTERS = {
   { name = "new", label = "New" },
   { name = "attention", label = "Attention" },
   { name = "pinned", label = "Pinned" },
+  { name = "detached", label = "Detached" },
 }
 
 ---@param name? string
@@ -87,6 +88,13 @@ local function matches_filter(agent, filter)
     return agent.unread == true or agent.status == "waiting" or agent.status == "error"
   elseif filter == "pinned" then
     return agent.pinned == true
+  elseif filter == "detached" then
+    return agent.status == "detached"
+  end
+  -- A detached background session is alive, so it belongs in "open" alongside
+  -- attached agents; every other filter describes attached-agent activity.
+  if agent.status == "detached" then
+    return filter == "open"
   end
   return true
 end
@@ -121,6 +129,9 @@ local function enrich(item, git)
     fork_reason = fork_reason,
     fork_status = fork_status,
     forked_from = forked_from,
+    -- A background session enriches through a pseudo terminal; carrying the
+    -- flag lets confirm/actions reattach instead of treating it as dead.
+    detached = item.detached == true,
     search = table.concat({
       item.label,
       title,
@@ -135,6 +146,7 @@ local function enrich(item, git)
       forkable and "forkable" or "",
       fork_status == "pending" and "fork-pending" or "",
       forked_from and ("forked-from " .. (forked_from.title or forked_from.id)) or "",
+      item.detached and "detached" or "",
     }, " "),
   }
 end
@@ -264,7 +276,7 @@ end
 ---@param terminal? sidekick.cli.Terminal
 ---@param Snacks? table
 local function preview_metadata(item, terminal, Snacks)
-  local status = terminal and terminal.status or "closed"
+  local status = terminal and terminal.status or (item.detached and "detached" or "closed")
   local function configured_icon(icon, fallback)
     icon = type(icon) == "string" and vim.trim(icon) or ""
     return icon ~= "" and icon or fallback
@@ -469,6 +481,17 @@ local function preview_lines(item, on_update, Snacks)
   local t = resolve(item)
   local metadata = preview_metadata(item, t, Snacks)
   local lines = {}
+  if item.detached and not t then
+    -- A live background session has no terminal buffer in this editor. Show
+    -- its identity and the way back instead of the "no longer available"
+    -- message, which reads as if the process had died.
+    lines[#lines + 1] = ("Running in the %s, not attached to this editor."):format(item.backend or "multiplexer")
+    lines[#lines + 1] = ("Session: %s"):format(item.title or item.id)
+    lines[#lines + 1] = ("Directory: %s"):format(vim.fn.fnamemodify(item.cwd or "", ":p:~"))
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "Press <CR> to attach. <a-s-x> kills it for good."
+    return lines, metadata
+  end
   if not t then
     lines[#lines + 1] = "This agent is no longer available."
     return lines, metadata
@@ -758,7 +781,15 @@ local function snacks(items, Snacks, opts)
   end
   local function confirm(picker, item)
     picker:close()
-    local terminal = item and item.agent and resolve(item.agent)
+    local agent = item and item.agent
+    if agent and agent.detached then
+      -- A background session has no terminal here; `<CR>` reattaches it
+      -- instead of selecting a panel tab.
+      return vim.schedule(function()
+        require("sidekick.cli").attach({ id = agent.id })
+      end)
+    end
+    local terminal = agent and resolve(agent)
     if not terminal then
       return
     end
@@ -779,7 +810,9 @@ local function snacks(items, Snacks, opts)
     end,
     format = function(item)
       local t = resolve(item.agent)
-      local status = t and t.status or "error"
+      -- A detached background session resolves to no terminal; show its
+      -- detached state instead of the generic "error" fallback.
+      local status = t and t.status or (item.agent.detached and "detached" or "error")
       local state = status:gsub("^%l", string.upper)
       local agent = item.agent
       local icon = Icons.tool(agent.tool)
@@ -1039,6 +1072,67 @@ local function snacks(items, Snacks, opts)
         end
         reopen(picker)
       end,
+      agent_detach = function(picker, item)
+        -- Detach keeps the agent process alive in the multiplexer: the nvim
+        -- client drops and the session shows up as detached for a later
+        -- `:Sidekick cli attach` or picker `<CR>`.
+        for _, agent in ipairs(selected(picker, item)) do
+          local terminal = resolve(agent)
+          if terminal then
+            require("sidekick.cli").detach({ id = agent.id })
+          end
+        end
+        reopen(picker)
+      end,
+      agent_kill = function(picker, item)
+        -- Kill destroys the background session for good. The destructive step
+        -- needs one confirmation per invocation, not per selected agent, so
+        -- the list is gathered first.
+        local ids = vim.tbl_map(function(agent)
+          return agent.id
+        end, selected(picker, item))
+        if #ids == 0 then
+          return
+        end
+        local function do_kill()
+          local Session = require("sidekick.cli.session")
+          local Terminal = require("sidekick.cli.terminal")
+          for _, id in ipairs(ids) do
+            local terminal = Terminal.get(id)
+            if terminal and not terminal.closed then
+              -- Closing a mux-backed terminal only drops the nvim client; the
+              -- agent keeps running in the multiplexer, so kill its session
+              -- too. Capture the identity before close clears it.
+              local instance_id = terminal.instance_id
+              terminal:close()
+              if instance_id then
+                for _, session in ipairs(Session.sessions({ refresh = false })) do
+                  if session.instance_id == instance_id then
+                    Session.kill(session)
+                    break
+                  end
+                end
+              end
+            else
+              for _, session in ipairs(Session.sessions({ refresh = true })) do
+                if session.id == id then
+                  Session.kill(session)
+                  break
+                end
+              end
+            end
+          end
+          Util.info(("Killed %d session(s)"):format(#ids))
+        end
+        local prompt = #ids == 1 and ("Kill `%s` for good? "):format(ids[1])
+          or ("Kill %d sessions for good? "):format(#ids)
+        vim.ui.select({ "Kill", "Cancel" }, { prompt = prompt }, function(choice)
+          if choice == "Kill" then
+            do_kill()
+          end
+        end)
+        reopen(picker)
+      end,
       agent_filter = function(picker)
         if renaming then
           return
@@ -1072,6 +1166,8 @@ local function snacks(items, Snacks, opts)
           ["<c-p>"] = { "agent_pin", mode = { "n", "i" }, desc = "pin/unpin agent" },
           ["<c-r>"] = { "agent_rename", mode = { "n", "i" }, desc = "rename agent" },
           ["<c-x>"] = { "agent_close", mode = { "n", "i" }, desc = "close agent" },
+          ["<a-x>"] = { "agent_detach", mode = { "n", "i" }, desc = "detach (keep running)" },
+          ["<a-s-x>"] = { "agent_kill", mode = { "n", "i" }, desc = "kill session" },
           ["<a-t>"] = { "agent_filter", mode = { "n", "i" }, desc = "cycle agent filter" },
           ["<c-a>"] = { "agent_mark_read", mode = { "n", "i" }, desc = "mark agent output read" },
           ["<c-d>"] = { "agent_cleanup", mode = { "n", "i" }, desc = "clean completed agents" },
@@ -1144,7 +1240,37 @@ local function native(items, opts)
       return (item.unread and (unread_icon() .. " ") or "") .. item.label
     end,
   }, function(item)
-    local terminal = item and resolve(item)
+    if not item then
+      return
+    end
+    -- A background session: the only sensible action is reattaching it (or
+    -- killing it), so skip the attached-agent menu entirely.
+    if item.detached then
+      return vim.ui.select({
+        {
+          label = "Attach",
+          action = function()
+            require("sidekick.cli").attach({ id = item.id })
+          end,
+        },
+        {
+          label = "Kill session (stops the agent)",
+          action = function()
+            require("sidekick.cli").kill({ id = item.id })
+          end,
+        },
+      }, {
+        prompt = ("Detached session · %s:"):format(item.label),
+        format_item = function(entry)
+          return entry.label
+        end,
+      }, function(choice)
+        if choice then
+          choice.action()
+        end
+      end)
+    end
+    local terminal = resolve(item)
     if not terminal then
       return
     end
@@ -1183,6 +1309,18 @@ local function native(items, opts)
         label = "Close agent",
         action = function()
           Panel.close(item.id)
+        end,
+      },
+      {
+        label = "Detach (keep running)",
+        action = function()
+          require("sidekick.cli").detach({ id = item.id })
+        end,
+      },
+      {
+        label = "Kill session (stops the agent)",
+        action = function()
+          require("sidekick.cli").kill({ id = item.id })
         end,
       },
       { label = "Clean completed agents", action = M.cleanup },

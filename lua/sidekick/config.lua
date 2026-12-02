@@ -142,6 +142,9 @@ local defaults = {
           waiting = "◐",
           done = "✓",
           error = "!",
+          -- Live in the multiplexer but not attached to this editor; `<CR>`
+          -- from the agent picker reattaches it.
+          detached = "⏸",
         },
       },
       --- CLI Tool Keymaps (default mode is `t`)
@@ -165,7 +168,8 @@ local defaults = {
         agent_next_b  = { "]b"          , "next"            , mode = "n", desc = "next agent" },
         agent_move_l  = { "[B"          , "move_prev"       , mode = "n", desc = "move agent tab left" },
         agent_move_r  = { "]B"          , "move_next"       , mode = "n", desc = "move agent tab right" },
-        agent_pick    = { "<leader>bj"  , "pick"            , mode = "n", desc = "pick an agent" },
+        agent_pick_t  = { "<a-s>"       , "pick"            , mode = "t", desc = "pick an agent" },
+        agent_pick_c  = { "<c-g>"       , "pick"            , mode = "t", desc = "pick an agent" },
         agent_ref     = { "<leader>ba"  , "reference"       , mode = "n", desc = "reference another running agent" },
         agent_fork    = { "<leader>bf"  , "fork"            , mode = "n", desc = "fork the current agent conversation" },
         scroll_up     = { "<a-u>"       , "scroll_up"       , mode = "nt", desc = "scroll agent output up" },
@@ -184,8 +188,8 @@ local defaults = {
         panel_widen   = { "<m-right>"   , "panel_widen"     , mode = "n", desc = "make agent container wider" },
         panel_shorter = { "<m-down>"    , "panel_shorter"   , mode = "n", desc = "make agent container shorter" },
         panel_taller  = { "<m-up>"      , "panel_taller"    , mode = "n", desc = "make agent container taller" },
-        panel_zoom    = { "<leader>bz"  , "panel_zoom"      , mode = "n", desc = "toggle agent container zoom" },
-        panel_zoom_t  = { "<m-z>"       , "panel_zoom"      , mode = "t", desc = "toggle agent container zoom" },
+        panel_zoom    = { "<a-z>"       , "panel_zoom"      , mode = "n", desc = "toggle agent container zoom" },
+        panel_zoom_t  = { "<a-z>"       , "panel_zoom"      , mode = "t", desc = "toggle agent container zoom" },
         -- Navigate windows in terminal mode. Only active when:
         -- * layout is not "float"
         -- * there is another window in the direction

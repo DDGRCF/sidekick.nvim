@@ -120,6 +120,17 @@ function M:scroll(direction)
   return Util.exec({ "zellij", "-s", self.mux_session, "action", action }, { notify = false }) ~= nil
 end
 
+--- Kill the backing zellij session. `-f` kills a running session instead of
+--- erroring out, which is exactly what "kill for good" means here.
+---@return boolean killed
+function M:kill()
+  if not self.mux_session then
+    return false
+  end
+  Util.exec({ "zellij", "delete-session", "-f", self.mux_session }, { notify = false })
+  return true
+end
+
 function M.sessions()
   local sessions = Util.exec({ "zellij", "list-sessions", "-ns" }, { notify = false }) or {}
   local ret = {} ---@type sidekick.cli.session.State[]
