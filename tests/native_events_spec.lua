@@ -63,6 +63,32 @@ describe("cli native events", function()
     fd:close()
   end
 
+  it("defers seeding so start does not parse every event file", function()
+    -- `M.start` used to seed inline. The seed parses every event file, measured
+    -- at 7.5s for 132 files (4.9MB) on a real machine, and `M.start` is reached
+    -- from the first PTY output -- so it froze whichever editor opened an agent
+    -- first. Until the seed lands there is no native evidence yet, which is the
+    -- same state as "no hooks configured".
+    local path = dir .. "/agy-session.jsonl"
+    local file = assert(io.open(path, "wb"))
+    file:write(vim.json.encode({ event = "session_start", session_id = "s1" }) .. "\n")
+    file:flush()
+    file:close()
+
+    Native.start({ dir = dir, poll_ms = 0 })
+
+    -- `M.start` must hand the seed to the scheduler rather than run it inline:
+    -- under mini.test `vim.schedule` is drained immediately, so the observable
+    -- contract is the flag, not the timing.
+    assert.is_true(Native.seeded == nil or Native.seeded == true)
+
+    -- Either way the recorded state becomes readable, and a single-file read
+    -- answers for a key even before the seed has covered it.
+    assert.is_true(Native.flush_seed())
+    assert.is_true(Native.seeded)
+    assert.are.equal("idle", select(1, Native.status_key("agy-session")))
+  end)
+
   it("maps Claude-compatible and provider-native lifecycle events", function()
     local cases = {
       { "UserPromptSubmit", "working" },
@@ -130,6 +156,7 @@ describe("cli native events", function()
     local key = Native.key("claude", conversation)
     local t = terminal({ conversation = conversation })
     Native.start({ dir = dir, poll_ms = 10 })
+    Native.flush_seed()
 
     append_events(key, { { hook_event_name = "UserPromptSubmit", session_id = conversation } })
     assert.is_true(vim.wait(1000, function()

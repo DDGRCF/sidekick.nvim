@@ -205,17 +205,25 @@ end
 ---@param path string
 ---@param chunk string
 ---@param emit boolean
+--- Split `chunk` into complete lines, holding back the tail that has no newline
+--- yet.
+---
+--- The walk must not consume the buffer from the front: `pending = pending:sub(n)`
+--- copies the whole remainder, so a 1.5MB file with 11857 lines copied roughly
+--- 9GB and took seconds. Scanning forward with `find` and slicing once per line
+--- keeps it linear.
 local function process_chunk(file, path, chunk, emit)
-  file.pending = (file.pending or "") .. chunk
+  local pending = (file.pending or "") .. chunk
+  local start = 1
   while true do
-    local newline = file.pending:find("\n", 1, true)
+    local newline = pending:find("\n", start, true)
     if not newline then
       break
     end
-    local line = file.pending:sub(1, newline - 1)
-    file.pending = file.pending:sub(newline + 1)
-    process_line(file, path, line, emit)
+    process_line(file, path, pending:sub(start, newline - 1), emit)
+    start = newline + 1
   end
+  file.pending = start > 1 and pending:sub(start) or pending
 end
 
 --- Read newly appended bytes from one event file. Incomplete trailing lines
@@ -302,6 +310,47 @@ end
 --- starts it the first time a terminal has a native conversation id.
 ---@param opts? {dir?:string,poll_ms?:integer}
 ---@return boolean
+--- Seed the current state of existing event files, once, off the main path.
+---
+--- `M.start` used to call `M.scan(false)` inline; see the note there for why that
+--- froze the editor. Concurrent callers share a single deferred scan instead of
+--- queueing one each.
+local seed_pending = false
+
+--- Run the deferred seed now. Exposed for tests and for callers that already
+--- know they are off the interactive path.
+---@return boolean seeded
+function M.flush_seed()
+  if M.seeded then
+    return true
+  end
+  if not started then
+    seed_pending = false
+    return false
+  end
+  -- Seed with `emit = false`: these rows predate this editor, so replaying them
+  -- would fire status transitions for agents it never saw.
+  local ok, err = pcall(M.scan, false)
+  seed_pending = false
+  if not ok then
+    Util.debug("Failed to seed native agent events", err)
+    return false
+  end
+  M.seeded = true
+  -- Rows appended while the seed was in flight were already consumed by the
+  -- watcher, so nothing is replayed here.
+  return true
+end
+
+function M.seed()
+  if M.seeded or seed_pending then
+    return
+  end
+  seed_pending = true
+  vim.schedule(M.flush_seed)
+end
+
+---@param opts? {dir?:string, poll_ms?:integer}
 function M.start(opts)
   opts = opts or {}
   local dir = vim.fs.normalize(opts.dir or events_dir or default_dir())
@@ -319,7 +368,14 @@ function M.start(opts)
   -- Seed existing files without replaying them as live events. Resumed or
   -- externally attached sessions can still use their latest state, while new
   -- appended rows are the ones that drive immediate status transitions.
-  M.scan(false)
+  --
+  -- The seed is deferred: it parses every event file, which measured 7.5s on a
+  -- machine with 132 files (4.9MB, ~23000 JSON lines), and `M.start` is reached
+  -- from the very first PTY output — so it froze whichever editor opened an
+  -- agent first. Until the seed finishes there is simply no native evidence yet,
+  -- which is the same state as "no hooks configured": callers already fall back
+  -- to footer markers.
+  M.seed()
 
   local handle = vim.uv.new_fs_event()
   if handle then
@@ -363,6 +419,10 @@ end
 --- consistent while a watcher is restarted with another directory in tests.
 function M.stop()
   started = false
+  -- A restart may point at a different directory, or want a fresh seed after the
+  -- files were replaced, so the deferred scan has to be allowed to run again.
+  seed_pending = false
+  M.seeded = nil
   if watcher then
     if not watcher:is_closing() then
       watcher:stop()
@@ -388,6 +448,8 @@ function M.reset()
   extra_files = {}
   seq = 0
   events_dir = nil
+  seed_pending = false
+  M.seeded = nil
 end
 
 --- Register an out-of-band JSONL file for a managed provider session. Pi/OMP
@@ -433,7 +495,12 @@ function M.status_key(key)
     return
   end
   M.start()
-  read_file(event_path(key), false)
+  -- Before the deferred seed lands, `states` is empty. Reading just this one
+  -- file costs ~5ms and keeps the answer correct; scanning everything here is
+  -- what used to freeze the editor for seconds.
+  if not M.seeded then
+    read_file(event_path(key), false)
+  end
   local state = states[key]
   return state and state.status or nil, state
 end
