@@ -83,6 +83,14 @@ log() {
   printf '\n\033[1;34m==> %s\033[0m\n' "$*"
 }
 
+run_low_prio() {
+  if command -v ionice >/dev/null 2>&1; then
+    ionice -c 2 -n 7 nice -n 10 "$@"
+  else
+    nice -n 10 "$@"
+  fi
+}
+
 check_proto_sync() {
   log "Checking proto sync"
   "$REPO_ROOT/app/android/scripts/sync-proto.sh" --check
@@ -92,11 +100,12 @@ run_go_checks() {
   if [[ "$SKIP_TESTS" -eq 1 || "$GO_TESTED" -eq 1 ]]; then
     return 0
   fi
-  log "Running Go tests (-race) & golangci-lint"
+  local go_jobs="${GO_JOBS:-2}"
+  log "Running Go tests (-race) & golangci-lint (jobs: $go_jobs)"
   (
     cd "$REPO_ROOT/app/server"
-    go test -race -p 2 ./...
-    golangci-lint run
+    GOMAXPROCS="$go_jobs" run_low_prio go test -race -p "$go_jobs" -parallel "$go_jobs" ./...
+    GOMAXPROCS="$go_jobs" run_low_prio golangci-lint run --concurrency "$go_jobs"
   )
   GO_TESTED=1
 }
@@ -106,15 +115,16 @@ update_relay() {
   run_go_checks
 
   mkdir -p "$DEPLOY_TMP"
-  local git_sha version_tag
+  local git_sha version_tag go_jobs
   git_sha="$(git -C "$REPO_ROOT/app/server" rev-parse --short HEAD 2>/dev/null || echo dev)"
   version_tag="$(date +%Y%m%d)-${git_sha}"
+  go_jobs="${GO_JOBS:-2}"
 
-  log "Building admin-ui & static sidekick-relay ($version_tag)"
+  log "Building admin-ui & static sidekick-relay ($version_tag, jobs: $go_jobs)"
   (
     cd "$REPO_ROOT/app/server"
-    make admin-ui
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+    run_low_prio make admin-ui
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOMAXPROCS="$go_jobs" run_low_prio go build -p "$go_jobs" \
       -ldflags "-s -w -X main.version=${version_tag}" \
       -o "$DEPLOY_TMP/sidekick-relay" ./cmd/sidekick-relay
   )
@@ -137,10 +147,11 @@ update_relay() {
 update_bridge() {
   run_go_checks
 
-  log "Building sidekick-bridge"
+  local go_jobs="${GO_JOBS:-2}"
+  log "Building sidekick-bridge (jobs: $go_jobs)"
   (
     cd "$REPO_ROOT/app/server"
-    make build
+    GO_JOBS="$go_jobs" run_low_prio make build
   )
 
   log "Restarting local sidekick bridge systemd user service"
@@ -243,16 +254,18 @@ update_android() {
     node "$detect_js" "$REPO_ROOT/app/android/app/src/main/kotlin/dev/ddgrcf/sidekick/ui/"
   fi
 
-  local jdk
+  local jdk max_workers
   jdk="$(find_jdk)"
-  log "Running Gradle $gradle_assemble (JDK: $jdk)"
+  max_workers="${GRADLE_MAX_WORKERS:-2}"
+  log "Running Gradle $gradle_assemble (JDK: $jdk, max-workers: $max_workers)"
+  local -a gradle_tasks=("$gradle_assemble")
+  if [[ "$SKIP_TESTS" -ne 1 ]]; then
+    gradle_tasks=(test "$gradle_assemble")
+  fi
   (
     cd "$REPO_ROOT/app/android"
-    if [[ "$SKIP_TESTS" -eq 1 ]]; then
-      JAVA_HOME="$jdk" ./gradlew "$gradle_assemble" --no-daemon "-Dorg.gradle.java.home=$jdk"
-    else
-      JAVA_HOME="$jdk" ./gradlew test "$gradle_assemble" --no-daemon "-Dorg.gradle.java.home=$jdk"
-    fi
+    JAVA_HOME="$jdk" run_low_prio ./gradlew "${gradle_tasks[@]}" \
+      --no-daemon --max-workers="$max_workers" "-Dorg.gradle.java.home=$jdk"
   )
 
   ls -lh "$apk"
