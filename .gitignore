@@ -13,3 +13,6 @@ tt.*
 *.nvimlog
 .pi/
 .agents/
+
+# Runtime workspace state: media attachments uploaded from the phone.
+/.sidekick/
