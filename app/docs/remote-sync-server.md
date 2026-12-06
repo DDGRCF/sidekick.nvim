@@ -224,6 +224,19 @@ bridge 侧调 `remote.lua --cleanup <sid>`（`Util.del_state`）回滚。
   - `frameOrderKey` 按 `"sess\x00<sid>"` 串行；RPC 会话若 `IsRunning` 为真返回 `ERROR_CODE_UNAVAILABLE`，空闲时调用各驱动统一的 `Session.Compact(ctx, instructions)`（`pi_rpc`、`codex_rpc`、`claude_rpc`、`acp_rpc` 均已实现），PTY/mux 会话回退向后端发送 `/compact [instructions]`。
   - RPC 压缩不再向主时间线插入 `/compact` 用户气泡和普通助手文本气泡，而是通过 `beginCompact` / `finishCompact` 插入 `ROLE_SYSTEM` + `SystemEventPart`（`compact_started`）并在完成/失败时通过 `updateMessage` 原地更新为 `compact_completed`（含 token 前后对比或关注点说明）或 `compact_failed`。
 
+### 3.9 宿主机目录浏览与工作区动态注册（`BrowseHostDirs` / `AddWorkspace`）
+
+启动新会话选择工作区时使用的两个 E2E RPC，实现见 [`workspace_manage.go`](../server/internal/bridge/workspace_manage.go)，`Hello.capabilities` 通过 `"workspace_manage"` 宣告支持。
+
+- `BrowseHostDirsRequest{path, include_hidden}` → `BrowseHostDirsResponse{current_path, parent_path, home_path, dirs[HostDirEntry{name,path,is_workspace,is_git_repo}], workspace_paths}`
+- `AddWorkspaceRequest{parent_path, folder_name, path, register_workspace}` → `AddWorkspaceResponse{path, workspaces, added, created_dir}`
+
+安全与持久化语义：
+
+- **允许根目录集合**：仅限宿主机当前用户主目录（`os.UserHomeDir()` 解析真实路径）及当前已配置的白名单 `workspaces`；支持 `~/` 与软链解析，`EvalSymlinks` 后越出允许根目录的路径一律拒绝（`ERROR_CODE_FORBIDDEN`），列表中的越界软链条目直接省略。
+- **`folder_name` 校验**：仅允许创建单级子目录，禁止 `.`、`..`、`/`、`\` 与 NUL 字符；已存在目录或同名文件返回 `ERROR_CODE_INVALID_ARGUMENT`。
+- **原子持久化与并发同步**：当 `register_workspace = true` 时，经 `config.SaveBridgeWorkspaces`（临时文件 `0600` + `fsync` + 原子重命名）仅更新 `config.toml` 的 `workspaces` 字段并保留其余配置，同时受 `Service.cfgMu` / `wsWriteMu` 与 `MediaStore.SetWorkspaces` 保护即时生效，后续 `StartSession` / `ValidateWorkspace` 与媒体解析无需重启 bridge。
+
 ## 4. history 解析器（provider 存储格式）
 
 > 样本均来自真实机器（2026-11-23）。每种格式一个文件 `internal/history/<provider>.go` +
