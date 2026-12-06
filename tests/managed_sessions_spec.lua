@@ -242,4 +242,34 @@ describe("managed CLI conversations", function()
     vim.fn.delete(root, "rf")
     assert.is_true(ok)
   end)
+
+  it("synthesizes a control file when resuming Oh My Pi without saved control metadata", function()
+    local adapter = Managed.adapter("omp")
+    local id = "1f9d2a6b9c0d5678"
+    local tool = { name = "omp", cmd = { "omp" }, config = { resume = adapter } }
+    local saved = {
+      instance_id = "omp-missing-ctl",
+      conversation = {
+        id = id,
+        provider = "omp",
+        resumable = true,
+        data = {},
+      },
+    }
+
+    local cmd, mode = Resume.command(tool, saved)
+    local env = Resume.env(tool, saved)
+
+    assert.are.equal("exact", mode)
+    if cmd[1] == "flock" then
+      cmd = vim.list_slice(cmd, 4)
+    end
+    assert.are.equal("omp", cmd[1])
+    assert.are.equal("--extension", cmd[2])
+    assert.are.equal("--sidekick-session-file", cmd[4])
+    assert.is_string(env.SIDEKICK_OMP_SESSION_FILE)
+    assert.are.equal(env.SIDEKICK_OMP_SESSION_FILE, cmd[5])
+    assert.are.same({ "--resume", id }, { cmd[6], cmd[7] })
+    vim.fn.delete(env.SIDEKICK_OMP_SESSION_FILE)
+  end)
 end)

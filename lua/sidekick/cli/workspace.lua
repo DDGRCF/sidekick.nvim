@@ -13,6 +13,9 @@ local M = {
   --- every save so a transient failure (provider writer conflict, a cwd that is
   --- momentarily unmounted) never deletes the only record of them.
   retain = {},
+  --- Minimal panel metadata for retained agents so `merge_retained` can still
+  --- emit a valid panel even when the editor currently has no open Sidekick panels.
+  retain_panels = {},
 }
 
 local state_key = "cli-workspace"
@@ -67,6 +70,59 @@ local function blocked_message(tool, reason)
   )
 end
 
+local function panel_template_for(key, panel_id, saved_panels)
+  if type(saved_panels) ~= "table" then
+    return nil
+  end
+  for _, p in ipairs(saved_panels) do
+    if type(p) == "table" and type(p.tab) == "table" then
+      if (panel_id and p.tab.id == panel_id) or (type(p.order) == "table" and vim.tbl_contains(p.order, key)) then
+        return {
+          tab = vim.deepcopy(p.tab),
+          layout = p.layout,
+          sizes = type(p.sizes) == "table" and vim.deepcopy(p.sizes) or {},
+          pinned = type(p.pinned) == "table" and vim.deepcopy(p.pinned) or {},
+        }
+      end
+    end
+  end
+end
+
+---@param agent sidekick.cli.WorkspaceAgent
+---@param saved_panels? sidekick.cli.WorkspacePanel[]
+local function remember_retained(agent, saved_panels)
+  local copy = vim.deepcopy(agent)
+  local tmpl = panel_template_for(copy.key, copy.panel_id, saved_panels)
+  if tmpl and tmpl.tab and type(tmpl.tab.id) == "string" and tmpl.tab.id ~= "" then
+    copy.panel_id = copy.panel_id or tmpl.tab.id
+    M.retain_panels[copy.panel_id] = tmpl
+  end
+  for i, existing in ipairs(M.retain) do
+    if existing.key == copy.key then
+      M.retain[i] = copy
+      return
+    end
+  end
+  M.retain[#M.retain + 1] = copy
+end
+
+---@param agent sidekick.cli.WorkspaceAgent
+---@param reason? string
+---@return boolean dropped
+local function record_blocked_attempt(agent, reason)
+  agent.restore_blocked = true
+  local attempts = (agent.blocked_count or 0) + 1
+  agent.blocked_count = attempts
+  -- An active writer lock proves another live process (e.g. a mux pane or the
+  -- remote bridge) owns this conversation right now. Do not drop a healthy
+  -- conversation just because the user opened Neovim a few times meanwhile;
+  -- only bound indeterminate writer states (`writer_unknown`).
+  if reason == "active_writer" then
+    return false
+  end
+  return attempts >= max_blocked_restores
+end
+
 ---@return sidekick.cli.WorkspaceState
 function M.snapshot()
   local Panel = require("sidekick.cli.panel")
@@ -86,26 +142,55 @@ function M.snapshot()
   end
 
   local agents = {}
+  local agent_keys = {}
   for _, t in pairs(require("sidekick.cli.terminal").terminals) do
     local key = terminal_key(t)
-    -- An unverified resume must not be persisted: its conversation id is not
-    -- confirmed yet, and saving it would make the next restore resume the wrong
-    -- transcript (or none at all).
-    if wanted[key] and not t._sidekick_verifying then
-      local session = Session.logical(t)
-      agents[#agents + 1] = {
-        key = key,
-        tool = t.tool.name,
-        cwd = t.cwd,
-        backend = session.backend or t.mux_backend or "terminal",
-        mux_session = session.mux_session or t.mux_session,
-        instance_id = t.instance_id,
-        title = t.title or session.title,
-        conversation = Resume.capture_cached(t),
-        forked_from = vim.deepcopy(t.forked_from or session.forked_from),
-        status = t.status,
-        panel_id = panel_of[key],
-      }
+    if wanted[key] then
+      if t._sidekick_verifying then
+        -- While a resumed native command is still verifying, preserve its
+        -- previously confirmed saved record instead of writing an unverified id
+        -- or leaving a dangling reference in `panel.order`.
+        if type(t._sidekick_saved) == "table" then
+          local copy = vim.deepcopy(t._sidekick_saved)
+          copy.key = key
+          copy.panel_id = panel_of[key] or copy.panel_id
+          agents[#agents + 1] = copy
+          agent_keys[key] = true
+        end
+      else
+        local session = Session.logical(t)
+        agents[#agents + 1] = {
+          key = key,
+          tool = t.tool.name,
+          cwd = t.cwd,
+          backend = session.backend or t.mux_backend or "terminal",
+          mux_session = session.mux_session or t.mux_session,
+          instance_id = t.instance_id,
+          title = t.title or session.title,
+          conversation = Resume.capture_cached(t),
+          forked_from = vim.deepcopy(t.forked_from or session.forked_from),
+          status = t.status,
+          panel_id = panel_of[key],
+        }
+        agent_keys[key] = true
+      end
+    end
+  end
+  -- Keep every panel's references consistent with `agents` so a snapshot can
+  -- never fail `validate()` with a dangling panel entry.
+  for _, p in ipairs(panels) do
+    p.order = vim.tbl_filter(function(key)
+      return agent_keys[key] == true
+    end, p.order)
+    if type(p.pinned) == "table" then
+      for key in pairs(p.pinned) do
+        if not agent_keys[key] then
+          p.pinned[key] = nil
+        end
+      end
+    end
+    if p.active and not agent_keys[p.active] then
+      p.active = p.order[1]
     end
   end
   table.sort(agents, function(a, b)
@@ -136,12 +221,33 @@ local function merge_retained(state)
     if not present[agent.key] then
       present[agent.key] = true
       local copy = vim.deepcopy(agent)
+      local tmpl = copy.panel_id and M.retain_panels[copy.panel_id] or nil
       local panel = panels[copy.panel_id or ""] or state.panels[1]
-      if panel then
-        copy.panel_id = copy.panel_id or panel.tab.id
-        if not vim.tbl_contains(panel.order, copy.key) then
-          panel.order[#panel.order + 1] = copy.key
-        end
+      if not panel then
+        local panel_id = copy.panel_id
+          or (tmpl and tmpl.tab and tmpl.tab.id)
+          or Session.instance("retained-" .. copy.key)
+        panel = {
+          tab = {
+            id = panel_id,
+            index = (tmpl and tmpl.tab and tmpl.tab.index) or (#state.panels + 1),
+            cwd = (tmpl and tmpl.tab and tmpl.tab.cwd) or copy.cwd,
+          },
+          order = {},
+          pinned = {},
+          layout = (tmpl and tmpl.layout) or Config.cli.win.layout,
+          sizes = (tmpl and type(tmpl.sizes) == "table") and vim.deepcopy(tmpl.sizes) or {},
+        }
+        state.panels[#state.panels + 1] = panel
+        panels[panel.tab.id] = panel
+      end
+      copy.panel_id = copy.panel_id or panel.tab.id
+      if not vim.tbl_contains(panel.order, copy.key) then
+        panel.order[#panel.order + 1] = copy.key
+      end
+      if tmpl and type(tmpl.pinned) == "table" and tmpl.pinned[copy.key] == true then
+        panel.pinned = panel.pinned or {}
+        panel.pinned[copy.key] = true
       end
       state.agents[#state.agents + 1] = copy
     end
@@ -186,10 +292,12 @@ end
 
 ---@param saved sidekick.cli.WorkspaceAgent
 ---@param discovered sidekick.cli.Session[]
+---@param saved_panels? sidekick.cli.WorkspacePanel[]
 ---@return sidekick.cli.Terminal?
 ---@return string? error
 ---@return string? mode
-local function restore_agent(saved, discovered)
+---@return string? reason
+local function restore_agent(saved, discovered, saved_panels)
   for _, field in ipairs({ "key", "tool", "cwd", "backend", "instance_id" }) do
     if type(saved[field]) ~= "string" or saved[field] == "" then
       return nil, ("invalid saved agent field `%s`"):format(field)
@@ -200,12 +308,15 @@ local function restore_agent(saved, discovered)
     -- every automatic restore. Recheck the provider-owned state, though, so
     -- a lock released after the previous restore can recover automatically.
     local tool = Config.tools()[saved.tool]
-    if not tool or not saved.conversation then
-      return nil, nil, "blocked"
+    if not tool then
+      return nil, ("CLI tool `%s` is not installed"):format(saved.tool)
+    end
+    if not saved.conversation then
+      return nil, ("CLI tool `%s` has no exact resumable conversation id"):format(saved.tool), "unsupported"
     end
     local ready, reason = Resume.preflight(tool, saved)
     if not ready and resume_blocked(reason) then
-      return nil, blocked_message(saved.tool, reason), "blocked"
+      return nil, blocked_message(saved.tool, reason), "blocked", reason
     end
     -- Either the writer is free or this is no longer a writer-state failure;
     -- allow the normal restore path to decide whether the conversation is
@@ -219,7 +330,7 @@ local function restore_agent(saved, discovered)
         local verified, reason = tool and saved.conversation and Resume.verify(tool, terminal, saved)
         if saved.conversation and (not tool or verified == false) then
           if resume_blocked(reason) then
-            return nil, blocked_message(saved.tool, reason), "blocked"
+            return nil, blocked_message(saved.tool, reason), "blocked", reason
           end
           return nil, "attached terminal conversation does not match the saved workspace"
         end
@@ -237,7 +348,7 @@ local function restore_agent(saved, discovered)
         if saved.conversation and (not tool or verified == false) then
           terminal:close()
           if resume_blocked(reason) then
-            return nil, blocked_message(saved.tool, reason), "blocked"
+            return nil, blocked_message(saved.tool, reason), "blocked", reason
           end
           return nil, "live multiplexer session conversation could not be verified"
         end
@@ -258,7 +369,7 @@ local function restore_agent(saved, discovered)
   local preflight, preflight_reason = Resume.preflight(tool, saved)
   if not preflight then
     if resume_blocked(preflight_reason) then
-      return nil, blocked_message(saved.tool, preflight_reason), "blocked"
+      return nil, blocked_message(saved.tool, preflight_reason), "blocked", preflight_reason
     end
     return nil, ("CLI tool `%s` could not verify the saved conversation id"):format(saved.tool)
   end
@@ -273,6 +384,9 @@ local function restore_agent(saved, discovered)
     }),
     cwd = saved.cwd,
     backend = backend,
+    -- Restoring into a Sidekick panel always needs an attachable terminal
+    -- session, even if the user's mux config defaults to external windows/splits.
+    external = backend == "tmux" and false or nil,
     instance_id = saved.instance_id,
     title = saved.title,
     conversation = saved.conversation,
@@ -290,28 +404,68 @@ local function restore_agent(saved, discovered)
   -- writes its transcript once it is up. Waiting synchronously here froze every
   -- window in the editor, so hand the terminal back immediately and keep the
   -- tab in `starting` until the answer arrives.
+  local saved_copy = vim.deepcopy(saved)
   terminal._sidekick_verifying = true
+  terminal._sidekick_saved = saved_copy
   local settled = false
+  local sync_matched = nil
+  local sync_reason = nil
+  local is_async = false
   local function settle(matched, reason)
     if settled then
       return
     end
     settled = true
     terminal._sidekick_verifying = nil
+    terminal._sidekick_saved = nil
     local Activity = require("sidekick.cli.activity")
+    if not is_async then
+      sync_matched = matched
+      sync_reason = reason
+      if matched then
+        Activity.set(terminal, "idle")
+      else
+        terminal:close()
+      end
+      return
+    end
     if matched then
       Activity.set(terminal, "idle")
+      require("sidekick.cli.panel").refresh(terminal.id)
+      if Config.cli.workspace.enabled and Config.cli.workspace.autosave and not M.restoring then
+        M.save({ silent = true })
+      end
       return
     end
     terminal:close()
+    local retained = vim.deepcopy(saved_copy)
+    local dropped = false
     if resume_blocked(reason) then
-      Util.warn(blocked_message(saved.tool, reason))
+      dropped = record_blocked_attempt(retained, reason)
+      Util.warn(blocked_message(saved_copy.tool, reason))
     else
-      Util.warn(("Native `%s` resume verification failed: %s"):format(saved.tool, reason or "unknown"))
+      Util.warn(("Native `%s` resume verification failed: %s"):format(saved_copy.tool, reason or "unknown"))
+    end
+    if not dropped then
+      remember_retained(retained, saved_panels)
+    end
+    if Config.cli.workspace.enabled and Config.cli.workspace.autosave and not M.restoring then
+      M.save({ silent = true })
     end
     require("sidekick.cli.panel").refresh()
   end
-  Resume.verify_async(tool, terminal, saved, settle)
+  is_async = Resume.verify_async(tool, terminal, saved, settle) == true
+  if settled then
+    if not sync_matched then
+      if resume_blocked(sync_reason) then
+        return nil, blocked_message(saved.tool, sync_reason), "blocked", sync_reason
+      end
+      return nil, ("Native `%s` resume verification failed: %s"):format(saved.tool, sync_reason or "unknown")
+    end
+  elseif not is_async then
+    terminal._sidekick_verifying = nil
+    terminal._sidekick_saved = nil
+  end
   return terminal, nil, mode
 end
 
@@ -451,6 +605,24 @@ local function discard_agents(saved, keys, silent)
   return ok
 end
 
+local function is_blank_tab(tab)
+  if not vim.api.nvim_tabpage_is_valid(tab) then
+    return false
+  end
+  local wins = vim.tbl_filter(function(win)
+    return vim.api.nvim_win_get_config(win).relative == ""
+  end, vim.api.nvim_tabpage_list_wins(tab))
+  if #wins ~= 1 then
+    return false
+  end
+  local buf = vim.api.nvim_win_get_buf(wins[1])
+  if vim.api.nvim_buf_get_name(buf) ~= "" or vim.bo[buf].modified or vim.bo[buf].buftype ~= "" then
+    return false
+  end
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, 2, false)
+  return #lines <= 1 and (lines[1] or "") == ""
+end
+
 ---@param opts? {silent?:boolean}
 ---@return {restored:integer,failed:{agent:sidekick.cli.WorkspaceAgent,error:string}[],modes:table<string,integer>} result
 function M.restore(opts)
@@ -466,11 +638,13 @@ function M.restore(opts)
     end
     return { restored = 0, failed = {}, modes = {} }
   end
+  local saved_count = #(saved.agents or {})
   local cleared_blocks = false
   if not silent then
     for _, agent in ipairs(saved.agents or {}) do
-      if agent.restore_blocked then
+      if agent.restore_blocked or agent.blocked_count then
         agent.restore_blocked = nil
+        agent.blocked_count = nil
         cleared_blocks = true
       end
     end
@@ -479,19 +653,21 @@ function M.restore(opts)
   local original = vim.api.nvim_get_current_tabpage()
   local restored, restore_modes = {}, {}
   local blocked_agents = {}
+  local first_created_restored_tab = nil
+  local original_claimed = false
   local ok, result = xpcall(function()
     Session.setup()
     local discovered = Session.sessions()
 
     local failed, modes, discarded = {}, {}, {}
     for _, agent in ipairs(saved.agents or {}) do
-      local agent_ok, terminal, err, mode = pcall(restore_agent, agent, discovered)
+      local agent_ok, terminal, err, mode, reason = pcall(restore_agent, agent, discovered, saved.panels)
       if agent_ok and terminal then
         restored[agent.key] = terminal
         restore_modes[agent.key] = mode
         modes[mode] = (modes[mode] or 0) + 1
       elseif agent_ok and mode == "blocked" then
-        blocked_agents[agent.key] = true
+        blocked_agents[agent.key] = reason or "writer_unknown"
       else
         if mode == "unsupported" and lacks_exact_conversation(agent) then
           discarded[agent.key] = true
@@ -517,19 +693,14 @@ function M.restore(opts)
           block_state_changed = true
         end
       elseif blocked_agents[agent.key] then
-        -- A provider writer conflict is usually transient (another nvim or a
-        -- mux pane owns the conversation), so the flag stops the automatic
-        -- restore from spawning a duplicate writer on every start. The ceiling
-        -- stops a permanently unopenable conversation from being retried
-        -- forever: it is dropped instead of failing on every launch.
-        local attempts = (agent.blocked_count or 0) + 1
-        if attempts >= max_blocked_restores then
+        local reason = blocked_agents[agent.key]
+        local prev_blocked = agent.restore_blocked
+        local prev_count = agent.blocked_count
+        if record_blocked_attempt(agent, reason) then
           unrecoverable[agent.key] = true
           discarded[agent.key] = true
         end
-        if not agent.restore_blocked or agent.blocked_count ~= attempts then
-          agent.restore_blocked = true
-          agent.blocked_count = attempts
+        if agent.restore_blocked ~= prev_blocked or agent.blocked_count ~= prev_count then
           block_state_changed = true
         end
       end
@@ -546,9 +717,10 @@ function M.restore(opts)
     -- ceiling and `:Sidekick cli workspace clear` bound how long a permanently
     -- broken entry can survive.
     M.retain = {}
+    M.retain_panels = {}
     for _, agent in ipairs(saved.agents or {}) do
       if not restored[agent.key] then
-        M.retain[#M.retain + 1] = vim.deepcopy(agent)
+        remember_retained(agent, saved.panels)
       end
     end
 
@@ -566,14 +738,24 @@ function M.restore(opts)
         local tab, created = panel_tab(p, original, claimed)
         if tab and vim.api.nvim_tabpage_is_valid(tab) then
           claimed[tab] = true
+          if tab == original then
+            original_claimed = true
+          end
           vim.api.nvim_set_current_tabpage(tab)
           vim.t[tab].sidekick_workspace_id = p.tab.id
           if created and type(p.tab.cwd) == "string" and vim.fn.isdirectory(p.tab.cwd) == 1 then
             vim.cmd.tcd(vim.fn.fnameescape(p.tab.cwd))
           end
           require("sidekick.cli.panel").restore(p, restored)
+          local panel_has_restored = false
           for _, key in ipairs(p.order) do
             used[key] = true
+            if restored[key] then
+              panel_has_restored = true
+            end
+          end
+          if created and panel_has_restored and not first_created_restored_tab then
+            first_created_restored_tab = tab
           end
         else
           error("no native tabpage is available for the saved panel")
@@ -592,7 +774,7 @@ function M.restore(opts)
         -- the next start can try again instead of losing the conversation.
         for _, agent in ipairs(saved.agents or {}) do
           if agent.key == key then
-            M.retain[#M.retain + 1] = vim.deepcopy(agent)
+            remember_retained(agent, saved.panels)
             break
           end
         end
@@ -600,6 +782,7 @@ function M.restore(opts)
     end
     local restored_count = vim.tbl_count(restored)
     local blocked_count = vim.tbl_count(blocked_agents)
+    local discarded_count = vim.tbl_count(discarded)
     if not silent then
       if #failed == 0 and restored_count > 0 then
         Util.info(("Restored %d Sidekick agent conversation(s)"):format(restored_count))
@@ -624,6 +807,8 @@ function M.restore(opts)
           )
         end
         Util.warn(lines)
+      elseif saved_count > 0 and discarded_count > 0 then
+        Util.warn(("Skipped %d saved agent(s) without exact resumable conversation ids"):format(discarded_count))
       end
       if #panel_failures > 0 then
         Util.warn(("%d Sidekick panel(s) could not be restored"):format(#panel_failures))
@@ -633,7 +818,15 @@ function M.restore(opts)
     return { restored = restored_count, failed = failed, modes = modes, panel_failures = panel_failures }
   end, debug.traceback)
   M.restoring = false
-  if vim.api.nvim_tabpage_is_valid(original) then
+  if
+    ok
+    and not original_claimed
+    and first_created_restored_tab
+    and vim.api.nvim_tabpage_is_valid(first_created_restored_tab)
+    and is_blank_tab(original)
+  then
+    vim.api.nvim_set_current_tabpage(first_created_restored_tab)
+  elseif vim.api.nvim_tabpage_is_valid(original) then
     vim.api.nvim_set_current_tabpage(original)
   end
   if not ok then
@@ -644,9 +837,10 @@ function M.restore(opts)
     end
     -- A crash mid-restore must not let the next save erase every saved agent.
     M.retain = {}
+    M.retain_panels = {}
     for _, agent in ipairs(saved.agents or {}) do
       if not restored[agent.key] then
-        M.retain[#M.retain + 1] = vim.deepcopy(agent)
+        remember_retained(agent, saved.panels)
       end
     end
     M.partial = true
@@ -664,9 +858,24 @@ function M.status()
     Util.info("No Sidekick workspace is saved")
     return
   end
+  local blocked = 0
+  for _, agent in ipairs(state.agents or {}) do
+    if agent.restore_blocked then
+      blocked = blocked + 1
+    end
+  end
+  local details = {}
+  if blocked > 0 then
+    details[#details + 1] = ("%d blocked"):format(blocked)
+  end
+  if #M.retain > 0 then
+    details[#details + 1] = ("%d retained"):format(#M.retain)
+  end
+  local suffix = #details > 0 and (" (" .. table.concat(details, ", ") .. ")") or ""
   Util.info(
-    ("Sidekick workspace: %d agent(s), %d panel(s), saved %s"):format(
+    ("Sidekick workspace: %d agent(s)%s, %d panel(s), saved %s"):format(
       #(state.agents or {}),
+      suffix,
       #(state.panels or {}),
       os.date("%Y-%m-%d %H:%M:%S", state.saved_at or 0)
     )
@@ -676,6 +885,8 @@ end
 
 function M.clear()
   Util.del_state(state_key)
+  M.retain = {}
+  M.retain_panels = {}
   M.partial = false
   Util.info("Cleared the saved Sidekick workspace")
 end
@@ -731,7 +942,7 @@ function M.setup()
   end
   M.did_setup = true
   local autosave = Util.debounce(function()
-    if Config.cli.workspace.autosave and not M.restoring and not M.partial then
+    if Config.cli.workspace.autosave and not M.restoring then
       M.save({ silent = true })
     end
   end, 100)
@@ -757,7 +968,7 @@ function M.setup()
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = Config.augroup,
     callback = function()
-      if Config.cli.workspace.autosave and not M.restoring and not M.partial then
+      if Config.cli.workspace.autosave and not M.restoring then
         M.save({ silent = true })
       end
     end,

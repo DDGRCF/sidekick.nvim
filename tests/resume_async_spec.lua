@@ -139,10 +139,36 @@ describe("non-blocking resume verification", function()
 
   it("only offers the non-blocking path for pollable providers", function()
     assert.is_true(Resume.can_verify_async(Config.tools().codex))
+    assert.is_true(Resume.can_verify_async(Config.tools().pi))
+    assert.is_true(Resume.can_verify_async(Config.tools().omp))
+    assert.is_true(Resume.can_verify_async(Config.tools().copilot))
     -- A tool whose adapter has no `verify_step` cannot be polled, so callers
     -- must fall back to the blocking verify rather than hang on a dead timer.
     local plain = Config.tools().codex:clone()
     plain.config = { resume = {} }
     assert.is_false(Resume.can_verify_async(plain))
+  end)
+
+  it("treats nil from a synchronous verify adapter as indeterminate instead of failing", function()
+    local devin_like = {
+      name = "devin",
+      cmd = { "devin" },
+      config = {
+        resume = {
+          args = { "--resume" },
+          verify = function()
+            return nil
+          end,
+        },
+      },
+    }
+    local outcome
+    local async = Resume.verify_async(devin_like, terminal(), {
+      conversation = { id = "devin-1", provider = "devin", resumable = true },
+    }, function(matched)
+      outcome = matched
+    end)
+    assert.is_false(async)
+    assert.is_true(outcome)
   end)
 end)

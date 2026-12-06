@@ -54,18 +54,20 @@ end
 
 ---@param cmd string[]
 ---@param flags string[]
-local function selected_id(cmd, flags)
+---@param validator? fun(id?:string):boolean
+local function selected_id(cmd, flags, validator)
+  local check = validator or M.valid_id
   local wanted = {}
   for _, flag in ipairs(flags) do
     wanted[flag] = true
   end
   for i, arg in ipairs(cmd) do
-    if wanted[arg] and M.valid_id(cmd[i + 1]) then
+    if wanted[arg] and check(cmd[i + 1]) then
       return cmd[i + 1]
     end
     for flag in pairs(wanted) do
       local id = arg:match("^" .. vim.pesc(flag) .. "=(.+)$")
-      if M.valid_id(id) then
+      if check(id) then
         return id
       end
     end
@@ -91,15 +93,15 @@ local function env_value(tool, name)
   return type(value) == "string" and value or vim.env[name]
 end
 
-local function process_id(session, spec)
-  local id = selected_id(session.tool.cmd, spec.selectors)
+local function process_id(session, spec, validator)
+  local id = selected_id(session.tool.cmd, spec.selectors, validator)
   if id or not session.pids then
     return id
   end
   local procs = require("sidekick.cli.procs").new()
   for _, pid in ipairs(session.pids) do
     local proc = procs:get(pid)
-    id = proc and selected_id(vim.split(proc.cmd, "%s+"), spec.selectors) or nil
+    id = proc and selected_id(vim.split(proc.cmd, "%s+"), spec.selectors, validator) or nil
     if id then
       return id
     end
@@ -176,7 +178,8 @@ local function verified_id(provider, session, spec, tool, conversation)
     local id = pi_control_id(session, tool)
     return id or process_id(session, spec)
   elseif provider == "omp" then
-    return omp_control_id(session, tool)
+    local id = omp_control_id(session, tool)
+    return id or process_id(session, spec, valid_omp_id)
   end
   return process_id(session, spec)
 end
@@ -289,6 +292,30 @@ function M.adapter(provider)
   end
   return {
     args = spec.resume,
+    provider = provider,
+    verify_step_async = true,
+    verify_step = function(_, terminal, conversation, started)
+      if terminal.closed == true or not terminal:is_running() then
+        return false, "session exited before the conversation was verified"
+      end
+      local logical = terminal.parent or terminal
+      local valid = provider == "omp" and valid_omp_id(conversation and conversation.id)
+        or M.valid_id(conversation and conversation.id)
+      if not valid then
+        return false
+      end
+      if vim.uv.now() - started < 1000 then
+        return nil
+      end
+      local active = verified_id(provider, logical, spec, logical.tool, conversation)
+      if active ~= conversation.id then
+        return nil
+      end
+      if not exists[provider](conversation.id, logical.cwd, logical.tool, conversation) then
+        return false
+      end
+      return true
+    end,
     prepare = function(tool, session)
       local cmd = vim.deepcopy(tool.cmd)
       local id = provider ~= "omp" and selected_id(cmd, spec.selectors) or nil
@@ -363,11 +390,17 @@ function M.adapter(provider)
       local valid = provider == "omp" and valid_omp_id(conversation.id) or M.valid_id(conversation.id)
       return valid and exists[provider](conversation.id, saved and saved.cwd, tool, conversation)
     end,
-    command = (provider == "pi" or provider == "omp") and function(tool, conversation)
+    command = (provider == "pi" or provider == "omp") and function(tool, conversation, saved)
       local cmd = vim.deepcopy(tool.cmd)
-      if extension and conversation.data and conversation.data.control then
+      local control = conversation.data and conversation.data.control
+      if provider == "omp" and extension and (type(control) ~= "string" or control == "") then
+        control = omp_control_path((saved and saved.instance_id) or conversation.id)
+        conversation.data = vim.deepcopy(conversation.data or {})
+        conversation.data.control = control
+      end
+      if extension and type(control) == "string" and control ~= "" then
         if provider == "omp" then
-          track_omp(cmd, extension, conversation.data.control)
+          track_omp(cmd, extension, control)
         elseif not installed then
           vim.list_extend(cmd, { "--extension", extension })
         end

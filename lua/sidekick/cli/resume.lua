@@ -223,7 +223,9 @@ function M.verify_async(tool, terminal, saved, cb)
   local adapter = tool.config.resume
   if not M.can_verify_async(tool) or not saved.conversation then
     local matched, reason = M.verify(tool, terminal, saved)
-    cb(matched == true, reason)
+    -- `nil` means "cannot confirm yet without blocking" (e.g. Devin's cold
+    -- session cache); only explicit `false` rejects the resumed session.
+    cb(matched ~= false, reason)
     return false
   end
   local timeout = math.max(1000, Config.cli.workspace.resume_timeout_ms)

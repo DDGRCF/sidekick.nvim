@@ -20,6 +20,7 @@ describe("cli workspace", function()
   local restore_pending
   local restore_waiters
   local retain
+  local retain_panels
 
   before_each(function()
     saved_workspace = Util.get_state("cli-workspace")
@@ -32,7 +33,9 @@ describe("cli workspace", function()
     restore_pending = Workspace.restore_pending
     restore_waiters = Workspace.restore_waiters
     retain = Workspace.retain
+    retain_panels = Workspace.retain_panels
     Workspace.retain = {}
+    Workspace.retain_panels = {}
   end)
 
   after_each(function()
@@ -54,6 +57,7 @@ describe("cli workspace", function()
     Workspace.restore_pending = restore_pending
     Workspace.restore_waiters = restore_waiters
     Workspace.retain = retain or {}
+    Workspace.retain_panels = retain_panels or {}
     Workspace.partial = false
     Workspace.restoring = false
     if saved_workspace == nil then
@@ -414,7 +418,13 @@ describe("cli workspace", function()
         },
       },
       panels = {
-        { tab = { id = "blocked-panel", cwd = cwd }, order = { "blocked-agent" }, pinned = {}, layout = "right", sizes = {} },
+        {
+          tab = { id = "blocked-panel", cwd = cwd },
+          order = { "blocked-agent" },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
       },
     })
     vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = "blocked-panel"
@@ -437,7 +447,7 @@ describe("cli workspace", function()
     local cwd = vim.fn.getcwd()
     local preflight = Resume.preflight
     Resume.preflight = function()
-      return false, "active_writer"
+      return false, "writer_unknown"
     end
     Session.sessions = function()
       return {}
@@ -461,7 +471,13 @@ describe("cli workspace", function()
         },
       },
       panels = {
-        { tab = { id = "stuck-panel", cwd = cwd }, order = { "stuck-agent" }, pinned = {}, layout = "right", sizes = {} },
+        {
+          tab = { id = "stuck-panel", cwd = cwd },
+          order = { "stuck-agent" },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
       },
     })
     vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = "stuck-panel"
@@ -525,5 +541,414 @@ describe("cli workspace", function()
 
     assert.is_nil(state.agents[1].restore_blocked)
     assert.is_nil(state.agents[1].blocked_count)
+  end)
+
+  it("keeps active_writer blocked agents past the retry ceiling and resets count on manual restore", function()
+    local cwd = vim.fn.getcwd()
+    local preflight = Resume.preflight
+    Resume.preflight = function()
+      return false, "active_writer"
+    end
+    Session.sessions = function()
+      return {}
+    end
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {
+        {
+          key = "live-remote-agent",
+          tool = "codex",
+          cwd = cwd,
+          backend = "terminal",
+          instance_id = "agent0004",
+          conversation = { provider = "codex", id = "conversation-live", resumable = true },
+          restore_blocked = true,
+          blocked_count = 3,
+        },
+      },
+      panels = {
+        {
+          tab = { id = "live-remote-panel", cwd = cwd },
+          order = { "live-remote-agent" },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
+      },
+    })
+    vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = "live-remote-panel"
+
+    Workspace.restore({ silent = true })
+    local after_auto = Util.get_state("cli-workspace")
+    assert.are.equal(1, #after_auto.agents)
+    assert.is_true(after_auto.agents[1].restore_blocked)
+    assert.are.equal(4, after_auto.agents[1].blocked_count)
+
+    -- Manual restore clears previous blocked_count before retrying.
+    Workspace.restore({ silent = false })
+    local after_manual = Util.get_state("cli-workspace")
+    Resume.preflight = preflight
+
+    assert.are.equal(1, #after_manual.agents)
+    assert.are.equal(1, after_manual.agents[1].blocked_count)
+  end)
+
+  it("keeps snapshot valid while an agent is asynchronously verifying", function()
+    local cwd = vim.fs.normalize(vim.fn.getcwd())
+    terminal = {
+      id = "verifying-agent",
+      sid = "codex verifying-agent",
+      instance_id = "agent0005",
+      cwd = cwd,
+      backend = "terminal",
+      tool = { name = "codex", config = { resume = { "resume" } } },
+      title = "Verifying",
+      conversation = { provider = "codex", id = "conv-verifying", resumable = true },
+      buf = vim.api.nvim_create_buf(false, true),
+      started = true,
+      _sidekick_verifying = true,
+      _sidekick_saved = {
+        key = "codex verifying-agent",
+        tool = "codex",
+        cwd = cwd,
+        backend = "terminal",
+        instance_id = "agent0005",
+        title = "Saved title",
+        conversation = { provider = "codex", id = "conv-confirmed", resumable = true },
+      },
+      is_running = function()
+        return true
+      end,
+      wo = function() end,
+    }
+    Terminal.terminals[terminal.id] = terminal
+    Panel.show(terminal)
+
+    local snap = Workspace.snapshot()
+    assert.are.equal(1, #snap.agents)
+    assert.are.equal("conv-confirmed", snap.agents[1].conversation.id)
+    assert.are.same({ "codex verifying-agent" }, snap.panels[1].order)
+
+    -- Without a saved fallback record, panel references must also be pruned so
+    -- the snapshot never contains dangling panel entries.
+    terminal._sidekick_saved = nil
+    local pruned = Workspace.snapshot()
+    assert.are.same({}, pruned.agents)
+    assert.are.same({}, pruned.panels[1].order)
+    assert.is_nil(pruned.panels[1].active)
+  end)
+
+  it("reconstructs a valid panel when saving retained agents with no open panels", function()
+    local cwd = vim.fn.getcwd()
+    local preflight = Resume.preflight
+    Resume.preflight = function()
+      return false, "active_writer"
+    end
+    Session.sessions = function()
+      return {}
+    end
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {
+        {
+          key = "retained-no-panel",
+          tool = "codex",
+          cwd = cwd,
+          backend = "terminal",
+          instance_id = "agent0006",
+          conversation = { provider = "codex", id = "conv-retained", resumable = true },
+        },
+      },
+      panels = {
+        {
+          tab = { id = "orig-panel", cwd = cwd },
+          order = { "retained-no-panel" },
+          pinned = { ["retained-no-panel"] = true },
+          layout = "left",
+          sizes = { left = { width = 90 } },
+        },
+      },
+    })
+
+    Workspace.restore({ silent = true })
+    -- Close every live panel before saving so `Panel.snapshot()` returns `{}`.
+    Panel.panels[vim.api.nvim_get_current_tabpage()] = nil
+    local saved = Workspace.save({ silent = true })
+
+    assert.are.equal(1, #saved.agents)
+    assert.are.equal(1, #saved.panels)
+    assert.are.equal("orig-panel", saved.panels[1].tab.id)
+    assert.are.equal("left", saved.panels[1].layout)
+    assert.are.same({ "retained-no-panel" }, saved.panels[1].order)
+    assert.is_true(saved.panels[1].pinned["retained-no-panel"])
+
+    -- Re-restoring the saved snapshot must pass `validate()` without errors.
+    local warn = Util.warn
+    local warnings = {}
+    Util.warn = function(msg)
+      warnings[#warnings + 1] = msg
+    end
+    Workspace.restore({ silent = true })
+    Util.warn = warn
+    Resume.preflight = preflight
+    assert.are.same({}, warnings)
+  end)
+
+  it("retains an agent and marks blocked when async verification fails later", function()
+    local cwd = vim.fn.getcwd()
+    local preflight = Resume.preflight
+    local verify_async = Resume.verify_async
+    local state_attach = require("sidekick.cli.state").attach
+    local pending_cb
+    local closed = false
+    terminal = {
+      id = "async-fail-term",
+      sid = "codex async-fail",
+      instance_id = "agent0007",
+      cwd = cwd,
+      backend = "terminal",
+      tool = Config.tools().codex,
+      conversation = { provider = "codex", id = "conv-async-fail", resumable = true },
+      buf = vim.api.nvim_create_buf(false, true),
+      started = true,
+      is_running = function()
+        return not closed
+      end,
+      close = function(self)
+        closed = true
+        self.closed = true
+        Terminal.terminals[self.id] = nil
+      end,
+      wo = function() end,
+    }
+    Resume.preflight = function()
+      return true
+    end
+    Resume.verify_async = function(_, _, _, cb)
+      pending_cb = cb
+      return true
+    end
+    require("sidekick.cli.state").attach = function(st)
+      Terminal.terminals[terminal.id] = terminal
+      st.terminal = terminal
+      return st
+    end
+    Session.sessions = function()
+      return {}
+    end
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {
+        {
+          key = "codex async-fail",
+          tool = "codex",
+          cwd = cwd,
+          backend = "terminal",
+          instance_id = "agent0007",
+          conversation = { provider = "codex", id = "conv-async-fail", resumable = true },
+        },
+      },
+      panels = {
+        {
+          tab = { id = "async-panel", cwd = cwd },
+          order = { "codex async-fail" },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
+      },
+    })
+    vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = "async-panel"
+
+    local result = Workspace.restore({ silent = true })
+    assert.are.equal(1, result.restored)
+    assert.is_function(pending_cb)
+
+    pending_cb(false, "active_writer")
+
+    local persisted = Util.get_state("cli-workspace")
+    Resume.preflight = preflight
+    Resume.verify_async = verify_async
+    require("sidekick.cli.state").attach = state_attach
+
+    assert.is_true(closed)
+    assert.are.equal(1, #Workspace.retain)
+    assert.are.equal("codex async-fail", Workspace.retain[1].key)
+    assert.is_true(Workspace.retain[1].restore_blocked)
+    assert.are.equal(1, #persisted.agents)
+    assert.is_true(persisted.agents[1].restore_blocked)
+  end)
+
+  it("reports synchronous verification failures instead of treating a closed terminal as restored", function()
+    local cwd = vim.fn.getcwd()
+    local preflight = Resume.preflight
+    local verify_async = Resume.verify_async
+    local state_attach = require("sidekick.cli.state").attach
+    local closed = false
+    terminal = {
+      id = "sync-fail-term",
+      sid = "codex sync-fail",
+      instance_id = "agent0008",
+      cwd = cwd,
+      backend = "terminal",
+      tool = Config.tools().codex,
+      conversation = { provider = "codex", id = "conv-sync-fail", resumable = true },
+      buf = vim.api.nvim_create_buf(false, true),
+      started = true,
+      is_running = function()
+        return not closed
+      end,
+      close = function(self)
+        closed = true
+        self.closed = true
+        Terminal.terminals[self.id] = nil
+      end,
+      wo = function() end,
+    }
+    Resume.preflight = function()
+      return true
+    end
+    Resume.verify_async = function(_, _, _, cb)
+      cb(false, "transcript mismatch")
+      return false
+    end
+    require("sidekick.cli.state").attach = function(st)
+      Terminal.terminals[terminal.id] = terminal
+      st.terminal = terminal
+      return st
+    end
+    Session.sessions = function()
+      return {}
+    end
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {
+        {
+          key = "codex sync-fail",
+          tool = "codex",
+          cwd = cwd,
+          backend = "terminal",
+          instance_id = "agent0008",
+          conversation = { provider = "codex", id = "conv-sync-fail", resumable = true },
+        },
+      },
+      panels = {
+        {
+          tab = { id = "sync-panel", cwd = cwd },
+          order = { "codex sync-fail" },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
+      },
+    })
+    vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = "sync-panel"
+
+    local result = Workspace.restore({ silent = true })
+
+    Resume.preflight = preflight
+    Resume.verify_async = verify_async
+    require("sidekick.cli.state").attach = state_attach
+
+    assert.is_true(closed)
+    assert.are.equal(0, result.restored)
+    assert.are.equal(1, #result.failed)
+    assert.is_truthy(result.failed[1].error:find("transcript mismatch", 1, true))
+    assert.are.equal(1, #Workspace.retain)
+  end)
+
+  it("clears retained agents when workspace is cleared", function()
+    Workspace.retain = {
+      {
+        key = "ghost-agent",
+        tool = "codex",
+        cwd = vim.fn.getcwd(),
+        backend = "terminal",
+        instance_id = "ghost001",
+      },
+    }
+    Workspace.retain_panels = {
+      ghost = { tab = { id = "ghost", cwd = vim.fn.getcwd() }, layout = "right", sizes = {}, pinned = {} },
+    }
+
+    Workspace.clear()
+    local saved = Workspace.save({ silent = true })
+
+    assert.are.same({}, Workspace.retain)
+    assert.are.same({}, Workspace.retain_panels)
+    assert.are.same({}, saved.agents)
+  end)
+
+  it("preserves existing live agents in the panel during manual restore", function()
+    local cwd = vim.fs.normalize(vim.fn.getcwd())
+    local live_a = {
+      id = "live-a",
+      sid = "codex live-a",
+      instance_id = "live0001",
+      cwd = cwd,
+      backend = "terminal",
+      tool = { name = "codex", config = { resume = { "resume" } } },
+      title = "Live A",
+      buf = vim.api.nvim_create_buf(false, true),
+      started = true,
+      is_running = function()
+        return true
+      end,
+      wo = function() end,
+    }
+    local restored_b = {
+      id = "restored-b",
+      sid = "codex restored-b",
+      instance_id = "rest0002",
+      cwd = cwd,
+      backend = "terminal",
+      tool = { name = "codex", config = { resume = { "resume" } } },
+      title = "Restored B",
+      buf = vim.api.nvim_create_buf(false, true),
+      started = true,
+      is_running = function()
+        return true
+      end,
+      wo = function() end,
+    }
+    Terminal.terminals[live_a.id] = live_a
+    Terminal.terminals[restored_b.id] = restored_b
+    Panel.show(live_a)
+
+    Panel.restore({
+      tab = { id = "merge-panel", cwd = cwd },
+      order = { "codex restored-b" },
+      active = "codex restored-b",
+      pinned = {},
+      layout = "right",
+      sizes = {},
+    }, {
+      ["codex restored-b"] = restored_b,
+    })
+
+    local p = Panel.panels[vim.api.nvim_get_current_tabpage()]
+    assert.are.same({ "restored-b", "live-a" }, p.order)
+    assert.are.equal("restored-b", p.active)
+
+    Terminal.terminals[live_a.id] = nil
+    Terminal.terminals[restored_b.id] = nil
+    vim.api.nvim_buf_delete(live_a.buf, { force = true })
+    vim.api.nvim_buf_delete(restored_b.buf, { force = true })
   end)
 end)

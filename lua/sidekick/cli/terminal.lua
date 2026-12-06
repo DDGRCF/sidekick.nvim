@@ -728,8 +728,9 @@ function M:on_ready()
   -- provider API cannot freeze the editor right after the agent opens.
   local resume = require("sidekick.cli.resume")
   local captured = resume.capture_async(self, function()
-    if Config.cli.workspace.enabled then
-      pcall(require("sidekick.cli.workspace").save, { silent = true })
+    local Workspace = require("sidekick.cli.workspace")
+    if Config.cli.workspace.enabled and Config.cli.workspace.autosave and not Workspace.restoring then
+      pcall(Workspace.save, { silent = true })
     end
   end)
   if not captured then

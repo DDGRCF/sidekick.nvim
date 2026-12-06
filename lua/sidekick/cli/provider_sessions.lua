@@ -154,12 +154,12 @@ function M.codex_writer_status(id, tool, cwd)
   return "unknown"
 end
 
-local function read_prefix(path)
+local function read_prefix(path, max_bytes)
   local file = io.open(path, "rb")
   if not file then
     return
   end
-  local data = file:read(128 * 1024)
+  local data = file:read(max_bytes or (128 * 1024))
   file:close()
   return data
 end
@@ -332,7 +332,7 @@ local function antigravity_project_id(id)
   if not root or root == "." then
     return
   end
-  local data = read_prefix(vim.fs.joinpath(root, "cache", "conversation_metadata.json"))
+  local data = read_prefix(vim.fs.joinpath(root, "cache", "conversation_metadata.json"), 4 * 1024 * 1024)
   if not data then
     return
   end
@@ -959,6 +959,19 @@ function M.verify(provider, conversation, tool, cwd)
   if provider == "codex" and not path then
     path = codex_session_path(conversation.id, session_root)
     if path then
+      conversation.data = vim.deepcopy(conversation.data or {})
+      conversation.data.path = path
+    end
+  end
+  if
+    provider == "antigravity"
+    and not path
+    and type(conversation.id) == "string"
+    and conversation.id:match("^[%w%-]+$")
+  then
+    local candidate = session_root and vim.fs.joinpath(session_root, conversation.id .. ".db") or nil
+    if candidate and vim.uv.fs_stat(candidate) ~= nil then
+      path = candidate
       conversation.data = vim.deepcopy(conversation.data or {})
       conversation.data.path = path
     end

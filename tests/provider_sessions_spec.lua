@@ -733,4 +733,23 @@ describe("cli provider sessions", function()
     Provider.roots.opencode = old_root
     vim.fn.delete(root, "rf")
   end)
+
+  it("resolves Antigravity database path from conversation id when data.path is missing", function()
+    local root = vim.fn.tempname()
+    vim.fn.mkdir(root, "p")
+    local id = "ag-conv-1234"
+    local path = root .. "/" .. id .. ".db"
+    local file = sqlite(path, "trajectory_meta", { "CREATE TABLE trajectory_meta(id TEXT);" })
+    file:close()
+    local old_root = Provider.roots.antigravity
+    Provider.roots.antigravity = vim.fs.normalize(root)
+
+    local conversation = { id = id, provider = "antigravity", resumable = true }
+    local ok = Provider.verify("antigravity", conversation)
+
+    Provider.roots.antigravity = old_root
+    vim.fn.delete(root, "rf")
+    assert.is_true(ok)
+    assert.are.equal(vim.fs.normalize(path), conversation.data.path)
+  end)
 end)

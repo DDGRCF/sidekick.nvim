@@ -1991,21 +1991,39 @@ end
 ---@param agents table<string,sidekick.cli.Terminal>
 function M.restore(saved, agents)
   local p = panel(true) --[[@as sidekick.cli.Panel]]
+  clean(p)
+  local existing_order = vim.deepcopy(p.order)
+  local prev_active = p.active
   p.layout = valid_layout(saved.layout) and saved.layout or Config.cli.win.layout
   p.sizes = type(saved.sizes) == "table" and vim.deepcopy(saved.sizes) or {}
   p.has_remembered_layout = true
   local order = {}
+  local seen = {}
   for _, key in ipairs(saved.order or {}) do
     local t = agents[key]
     if t and not t.closed then
       M.show(t, false)
-      order[#order + 1] = t.id
+      if not seen[t.id] then
+        seen[t.id] = true
+        order[#order + 1] = t.id
+      end
       p.pinned[t.id] = saved.pinned and saved.pinned[key] == true or nil
+    end
+  end
+  -- Preserve any live terminals that were already open in this tab before
+  -- manual restore ran so they never become orphaned background processes.
+  for _, id in ipairs(existing_order) do
+    local t = terminal(id)
+    if t and not t.closed and not seen[id] then
+      seen[id] = true
+      order[#order + 1] = id
     end
   end
   p.order = order
   local active = saved.active and agents[saved.active] or nil
-  p.active = active and active.id or order[1]
+  p.active = (active and not active.closed and active.id)
+    or (prev_active and seen[prev_active] and prev_active)
+    or order[1]
   if p.active then
     M.select(p.active)
   end

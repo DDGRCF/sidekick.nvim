@@ -30,7 +30,9 @@ function M:init()
   if self.started then
     self.external = not self:is_session()
   else
-    self.external = vim.env.TMUX and Config.cli.mux.create ~= "terminal"
+    if self.external == nil then
+      self.external = vim.env.TMUX and Config.cli.mux.create ~= "terminal"
+    end
     self.mux_session = self.sid
   end
   self.priority = self.external and 10 or 50
