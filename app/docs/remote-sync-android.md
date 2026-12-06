@@ -39,6 +39,7 @@
 | Noise | `org.bouncycastle:bcprov-jdk18on` + 纯 Kotlin 状态机 | **1.87** | 见 §4，已通过 `flynn/noise` `interop_vectors.json` 字节级互操作验证 |
 | JSON | `org.jetbrains.kotlinx:kotlinx-serialization-json` | 随 Kotlin 插件最新 | REST 响应、enroll 载荷 |
 | Markdown | `org.jetbrains:markdown` | **0.7.18**（10-15） | 只取 GFM AST（`GFMFlavourDescriptor` + `MarkdownParser`，`assertionsEnabled=false` 容错半流式输入），渲染仍是 `ui/MarkdownContent` 自研 Compose 层，见 `ui/MarkdownAst.kt`；换渲染库会丢掉现有字号/表格/代码卡规格，故不引入 |
+| 端侧 LLM | `com.google.ai.edge.litertlm:litertlm-android` | **0.20.0** | `:core:llm`；`MiniCPM5-2B` / `LFM3-1.7B` 本地推理，`AUTO` / `GPU` / `CPU` 三档后端，见 §10 |
 | 测试 | JUnit + Robolectric + Compose UI test | 最新 | `core/*` 纯 JVM 模块可脱离 Android 测 |
 
 ## 2. 模块布局
@@ -54,9 +55,13 @@ app/android/
 │   ├── noise/                 # Noise 握手 + transport（spike 后定实现）
 │   ├── relay/                 # REST client + WSS client + token 管理
 │   ├── store/                 # Room 3 实体/DAO、DataStore(tink 加密) 敏感项
+│   ├── llm/                   # LiteRT-LM 端侧推理封装（模型下载 / 加载 / 3 档后端）
 │   └── ansi/                  # ANSI SGR → AnnotatedString 解析器（纯 JVM）
 └── app/
+    ├── data/                  # Repository、会话订阅、LocalAiCoordinator（智能标题 / 简报 / 摘要）
+    ├── di/                    # Hilt modules
     ├── ui/                    # Compose screens + components
+    ├── util/                  # 通用工具
     ├── vm/                    # ViewModels
     ├── nav/                   # Navigation3 路由
     ├── service/               # ForegroundService（WSS 保活）
@@ -64,7 +69,9 @@ app/android/
 ```
 
 `core/protocol`、`core/noise`、`core/ansi` 必须是**纯 Kotlin/JVM** 模块（无 Android 依赖），
-保证可 JUnit + Robolectric 单测，也方便拿 Go 端测试向量做互操作。
+保证可 JUnit + Robolectric 单测，也方便拿 Go 端测试向量做互操作。`core/llm` 是 Android library
+（依赖 `com.google.ai.edge.litertlm:litertlm-android` 0.20.0），只在 `app` 层经
+`LocalAiCoordinator` 调用，`AUTO` / `GPU` / `CPU` 三档推理后端与低电量暂停均在这里实现。
 
 ## 3. 协议与 proto 同步
 
@@ -157,6 +164,7 @@ App → Custom Tab: GET /auth/github/start?redirect_uri=sidekick://auth/callback
 - `text` 渲染增强 Markdown（类 ChatGPT 移动端字号：正文 `16sp/26sp`、标题 `21/19/17sp`、行内代码 `14sp`、代码块 `13.5sp/20sp`；支持表格 / 语法高亮 / 引用块 / 分割线 / 加粗 / 列表）；
 - `thinking`、`tool_call`/`tool_result` 采用轻量无边框内联折叠条，点开才展开等宽 JSON/输出；
 - `media` 媒体卡片：支持真实 PNG/JPEG/WebP 缩略图预览与全屏双指缩放灯箱（自动触发 `GetMediaRequest` 拉取并校验原图）、视频封面与全屏 `VideoView` 播放弹窗（点击后加密拉取并播放）、内联 `MediaPlayer` 音频波形与进度播放条，以及底部图片/视频/音频选择后分块加密上传（`UploadMediaRequest` ≤ 16 MiB）并以 `@rel_path` 发送给会话；
+- **工作区面板「文件」tab（只读目录浏览）**：顶部「改动/分支」胶囊打开的工作区面板新增第三个 tab `文件`（顺序 `变更 Diff` | `文件` | `Neovim`，另两个 tab 行为不变）。用 `ListDirRequest` 逐级浏览会话工作区：面包屑每段可点、目录在前文件在后、当前目录内本地过滤（不发 RPC）、单目录 1000 项上限提示、系统返回键先回上一级（到根目录才关面板）、按会话记住上次停留目录；点文件用 `ReadFileRequest` 分页读取（`limit=0` 即 bridge 默认 256 KiB，`!eof` 时底部「加载更多」按 `next_offset` 续读）。查看器为全屏 Dialog：文本 = 等宽 + 行号 + 横向滚动 + 复制按钮 + `dev.snipme:highlights-jvm` 语法高亮（18 种语言，扩展名不支持或文本 > 200 KiB 时退化为纯等宽，高亮在 `Dispatchers.Default` 上算）；图片（png/jpg/jpeg/webp/gif）按 1 MiB 分块拉整文件后解码预览（降采样到 2048）；其余 `is_binary` 文件显示「无法预览二进制文件」+ 大小；`truncated` 提示「文件超过 2 MiB，仅显示前 2 MiB」。全程只读，没有写 / 下载 / 分享。
 - **同机 Agent 工作移交（Handover）**：会话顶部更多菜单提供 `"移交给其他 Agent"`，弹出面板支持选择同机其他 Agent（自动新建同目录会话）或注入到同机另一运行中会话，默认仅发送来源 Agent / Session ID / 工作区元信息与用户输入的交接说明（附带最近对话/终端上下文作为默认关闭的可选项），通过 `HandoverSessionRequest` 交接并直接切换进入目标 Agent 会话；
 - 底部 sticky "回到底部" 悬浮按钮，未上翻或主动发送时自动滚底；`reset` 事件 → 清空该 conv 的 Room 缓存 + `after_seq=0` 重拉 + 顶部 toast "历史已刷新"。
 
@@ -223,11 +231,10 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
 
 ## 10. 后续（P6+）
 
-- **推送**：FCM（Google 服务）或 UnifiedPush/ntfy（无 GMS 也通）。注意隐私边界：
-  relay 只看到 bridge 上报的**明文 metadata**（"session X needs attention"），
-  内容仍 E2E；总纲 P6 再评估是否接受这个泄露面。v1 只做"App 前台时本地通知"。
+- **推送**：v1 只做前台服务内的本地通知（已落地，见 `service/AgentEventNotifier.kt`：`回合完成` / `回合完成（静默）` / `审批与提问` / 实时工作状态四个渠道，含内联 `RemoteInput` 快捷回复与快捷审批）。远程推送（FCM / UnifiedPush·ntfy，无 GMS 也通）仍未做：relay 会看到 bridge 上报的**明文 metadata**（"session X needs attention"），内容仍是 E2E，接入前需先确认这个泄露面可接受。
+- **端侧 LLM（已落地）**：`:core:llm` + `LocalAiCoordinator` 接入 LiteRT-LM 0.20.0，支持 `MiniCPM5-2B` / `LFM3-1.7B` 两个模型、HuggingFace / HF-Mirror 直下 `.litertlm`、`AUTO` / `GPU` / `CPU` 三档后端（`GPU` 失败不静默回退）、空闲自动卸载与低电量暂停；上层产出中文智能标题、流式会话摘要（L0/L1/L2 压缩）与工作站简报（Map-Reduce + 只读 `@Tool` 钻取）。Room 侧对应 `session_ai_meta` v4 与 `__workstation_briefing__` 缓存。
 - agy 结构化历史已在 Go bridge 落地（`conversation_summaries.db` + `brain/<uuid>/.system_generated/logs/transcript.jsonl`），App 侧已切换为统一 Chat 单视图（Terminal tab 已删除）。
-- **后续（Tier B 超大媒体扩展）**：>16 MiB 超大视频加密 Blob 中继断点续传（`BlobPointer`）、移动端直接录制 Opus 语音条与 Media3 高级自定义控制。
+- **后续（Tier B 超大媒体扩展）**：>48 MiB 超大视频加密 Blob 中继断点续传（`BlobPointer`）、移动端直接录制 Opus 语音条与 Media3 高级自定义控制。
 - 多 bridge 并存时的快速切换 UI；session 搜索（Room FTS）。
 
 ## 可靠性与并发约定（第二轮架构改造）

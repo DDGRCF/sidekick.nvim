@@ -56,7 +56,7 @@
 ### 2.3 Android 客户端（`./scripts/update android`）
 
 1. 执行 `app/android/scripts/sync-proto.sh --check`。
-2. 若存在 `.agents/skills/unslop-anything/scripts/detect.js`，对 `app/android/app/src/main/kotlin/dev/ddgrcf/sidekick/ui/` 执行静态扫描，确认 **0 findings**。
+2. 可选：`.agents/skills/unslop-anything/scripts/detect.js` 是**本地开发 skill**，被 `.gitignore` 排除，CI 里不会存在。仅当本机装了它时（`npx skills add DDGRCF/sidekick.nvim --skill unslop-anything -g -y`），对 `app/android/app/src/main/kotlin/dev/ddgrcf/sidekick/ui/` 跑静态扫描并把结果当参考；**不作为门禁**，`./scripts/update android` 不执行它。
 3. 使用 `JAVA_HOME=/opt/android-studio/jbr`（或当前 `JAVA_HOME`）执行 `./gradlew test assembleDebug --no-daemon`（加 `--release` 时改为 `assembleRelease`）。
 4. `--release` 模式下会自动调用 Android SDK `apksigner verify --print-certs` 对 `app-release.apk` 验签。
 5. 自动检测在线 ADB 设备：仅当本机 `~/.config/sidekick-bridge/config.toml` 的 `relay_url` 指向 `127.0.0.1` / `localhost` 时配置 `adb reverse tcp:18090 tcp:18090`；执行 `adb -t <tid> install -r`（Debug 为 `app-debug.apk`，Release 为 `app-release.apk`）。若设备安装权限弹窗未放行或发生签名冲突，自动回退 `adb push` 到 `/sdcard/Download/sidekick-debug.apk` 或 `/sdcard/Download/sidekick-release.apk`，并检查 `dumpsys package dev.ddgrcf.sidekick` 更新时间。

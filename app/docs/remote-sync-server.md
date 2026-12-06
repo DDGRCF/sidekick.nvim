@@ -49,22 +49,29 @@ app/server/
 ├── _admin/                            # 管理控制台（Next.js 项目；`_` 前缀被 go 工具忽略，§5.6）
 ├── cmd/
 │   ├── sidekick-bridge/               # bridge 守护进程
-│   └── sidekick-relay/                # relay 服务器
+│   ├── sidekick-relay/                # relay 服务器
+│   └── devtoken/                       # 本地开发 access token 签发（仅开发）
 ├── internal/
 │   ├── adminui/      ✅ done          # //go:embed 管理控制台静态导出 + SPA handler（§5.6）
 │   ├── sid/          ✅ done          # session-id 命名，与 Lua 逐字节一致（含 nvim 生成的向量）
 │   ├── state/        ✅ done          # nvim 持久化会话元数据读器
-│   ├── config/       P1               # bridge/relay TOML 配置
-│   ├── mux/          P1               # tmux/zellij 抽象
-│   ├── launch/       P1               # nvim headless 启动助手客户端
-│   ├── audit/        P1               # 审计日志
-│   ├── history/      P2               # provider 历史解析（§4）
-│   ├── store/        P3               # relay SQLite schema/migrations
-│   ├── auth/         P3               # OAuth/TOTP/JWT/token
-│   ├── relayclient/  P4               # bridge → relay WSS
-│   ├── noise/        P4               # 握手/分片/静态钥 pin
-│   └── e2etest/      P4               # in-process 全链路测试
-├── deploy/                            # docker-compose + Caddyfile + relay.toml 样例（§7）
+│   ├── config/       ✅ done          # bridge/relay TOML 配置
+│   ├── mux/          ✅ done          # tmux/zellij 抽象
+│   ├── launch/       ✅ done          # nvim headless 启动助手客户端
+│   ├── audit/        ✅ done          # 审计日志
+│   ├── history/      ✅ done          # provider 历史解析（§4）
+│   ├── store/        ✅ done          # relay SQLite schema/migrations
+│   ├── auth/         ✅ done          # OAuth/TOTP/JWT/token
+│   ├── relayclient/  ✅ done          # bridge → relay WSS
+│   ├── noise/        ✅ done          # 握手/分片/静态钥 pin
+│   ├── relayhub/     ✅ done          # relay 侧 /ws/device 路由 hub
+│   ├── bridge/       ✅ done          # bridge 会话/RPC 服务、媒体存储、工作区索引
+│   ├── runtime/      ✅ done          # 原生 structured RPC agent 进程（pi --mode rpc 等）
+│   ├── agentstream/  ✅ done          # agy 结构化历史适配
+│   ├── logging/      ✅ done          # 进程级 slog 配置
+│   ├── writerlock/   ✅ done          # 镜像 lua/sidekick/cli/writer_lock.lua 的 flock 探测
+│   └── e2etest/      ✅ done          # in-process 全链路测试
+├── deploy/                            # docker-compose + Caddyfile + relay.toml.example + systemd unit（§7）
 ├── Makefile                           # generate/build/test/lint/tidy
 └── .github/workflows/ci.yml           # test -race + golangci + buf lint + gen drift
 ```
@@ -102,10 +109,21 @@ workspaces = ["/home/r/Scripts", "/home/r/projects"]     # cwd 白名单
 tools = ["codex", "claude", "pi", "devin", "antigravity"] # tool 白名单
 state_dir = ""        # 覆盖 nvim state dir；默认按 XDG/NVIM_APPNAME 探测（internal/state）
 audit_log = "~/.local/state/sidekick-bridge/audit.jsonl"
+nvim_repo = ""        # nvim 仓库路径（launch 助手跑 `nvim -l` 用）；空 = 自动探测
+tmux_socket = ""      # 自定义 tmux socket；空 = 默认 socket
 screen_idle_ms = 120  # 抓屏最小间隔（默认 120ms，兼顾实时流式刷新与低开销）
 mux_dump_lines = 2000 # capture-pane -S 的行数（与 nvim 侧 mux.dump 对齐）
 max_input_bytes = 65536
+log_level = "info"    # debug / info / warn / error
+log_format = "text"   # text / json
+default_runtime_mode = ""  # 原生 structured runtime 的默认权限模式（见下）
+[tool_runtime_modes]       # 按 tool 覆盖，键同 tools 白名单
+# pi = "full-access"
 ```
+
+`default_runtime_mode` / `tool_runtime_modes` 的取值：`approval-required`（默认，等价 `default` / `untrusted` /
+`on-failure` / `plan`）、`auto-accept-edits`、`auto`（等价 `on-request`）、`full-access`（等价 `never` /
+`bypasspermissions` / `dontask`）；连字符与下划线都接受，无法识别的值回退到 tool 自身的本地配置。
 
 `workspaces` 校验：`start_session.cwd` 必须先 `filepath.EvalSymlinks`，再 `filepath.Rel(ws, cwd)`
 结果不以 `..` 开头，否则 `ERROR_CODE_FORBIDDEN`。`tools` 不在白名单内一律拒绝。
@@ -181,6 +199,21 @@ bridge 侧调 `remote.lua --cleanup <sid>`（`Util.del_state`）回滚。
 - `STREAM_MESSAGES`：见 §4 的 watcher；按 `seq` + `messageDigest`（SHA-256）推送新增及原位更新的 `Message`。若新会话初始 `conversation_id` 为空，自动轮询 `ListSessions`/`ListHistory` 绑定并发 `SessionEvent.updated`。
 - `updated`：state dir 变化（fsnotify）、会话延迟绑定 `conversation_id` 或 pane 消失时发 `SessionEvent.updated/closed`。
 - `STREAM_NOTIFY`（RPC 会话专属轻量流）：为后台通知监听者设计——保留 lifecycle（state/updated/requests/closed）与 config，但过滤 `Message` 正文与 ~25Hz 的 `StreamingDraft`；replay 从不可能的 max seq 开始（不重放历史正文），pending requests 与 config 快照仍随订阅建立即时重放，因此离线的手机重连后依然能收到错过的审批请求。Android 侧由 `SessionSubscriptionCoordinator` 统一管理订阅（UI content demand 与后台 notify demand 求并集），relay 上报的 bridge offline/online 转换会使该 bridge 的 applied 记录失效并触发重订阅——订阅随 Noise 会话死亡，不会因记录残留而静默丢失。
+
+### 3.7 工作区目录浏览（`ListDir` / `ReadFile`，只读）
+
+手机端「文件」tab 用的两个 RPC，实现见 `internal/bridge/workspace_browse.go`，dispatch 在 `remote.go` 的 frame switch 里。
+
+- `ListDirRequest{session_id, cwd, rel_path}` → `ListDirResponse{root_cwd, rel_path, entries[DirEntry{name,is_dir,size_bytes,mod_unix_ms}], truncated}`
+- `ReadFileRequest{session_id, cwd, rel_path, offset, limit}` → `ReadFileResponse{rel_path, total_size, data, next_offset, eof, is_binary, truncated}`
+
+语义：
+
+- 根目录由 `resolveSessionOrWorkspace` 解析（优先会话 cwd，其次 allow-listed workspace），`rel_path` 必须相对；空串 = 根目录。
+- 路径一律先 `EvalSymlinks` 再用 `isSubpath` 校验，`..`、绝对路径、越界软链一律拒绝（`INVALID_ARGUMENT` / `FORBIDDEN` / `NOT_FOUND`）。**指向工作区外部的符号链接条目直接从列表里省略**，不泄露目标元数据。
+- 列表顺序：目录在前、文件在后，各自按名称不区分大小写排序；单目录 1000 项上限，超出 `truncated = true`。
+- 读文件：只读普通文件；`limit` 传 0 = 256 KiB，单块上限 1 MiB；单文件可读上限 2 MiB，超出时 `truncated = true` 且数据停在 2 MiB（`offset` 已到上限时直接回 `eof`）；`is_binary` = 文件头 8 KiB 含 NUL。
+- 只读，不写、不删；relay 不解析 L3，无需改动。这不扩大权限面——手机本来就能驱动 agent 在工作区里执行命令。
 
 ## 4. history 解析器（provider 存储格式）
 

@@ -144,18 +144,18 @@ Noise transport message 上限约 64KiB，屏幕快照/大消息必须分片：
   - **弱网断点续传**：移动端上传/下载大图或视频需支持分块校验与断点续传。
 
 - **双通道分级传输架构（Tier A / Tier B）**：
-  1. **Tier A — 小媒体与缩略图直传（≤ 2 MiB：压缩图片、内联缩略图、短语音）**
+  1. **Tier A — 小媒体与缩略图直传（图片 ≤ 6 MiB；音视频 / APK ≤ 48 MiB：截图、语音消息、短视频）**
      - 直接复用现有 Noise WSS 加密隧道；
-     - 通过低优先级流式分片 RPC（每片 48 KiB，滑动窗口 `window = 4`）发送，`Input` / `Keys` / `Screen` 帧优先插队调度；
+     - 通过低优先级流式分片 RPC 发送（每片 256 KiB，大二进制放宽到 1 MiB；下载管线并发 `window = 4`），`Input` / `Keys` / `Screen` 帧优先插队调度；
      - 无需依赖 Relay 对象存储，覆盖绝大多数截图与语音消息场景。
-  2. **Tier B — 大媒体流式加密 Blob + Noise 指针（> 2 MiB，上限 100 MiB：高清视频、长录屏、无损音频）**
+  2. **Tier B — 大媒体流式加密 Blob + Noise 指针（> 48 MiB，上限 100 MiB：高清视频、长录屏、无损音频）**
      - **客户端流式 AEAD 加密**：发送端生成随机 256-bit `content_key` 与 `nonce_base`，按 **256 KiB** 分块进行 `XChaCha20-Poly1305`（或 `AES-256-GCM`）加密，AAD 绑定 `blob_id || chunk_idx || is_final` 防重排或截断攻击；
      - **Relay 密文临时中转**：发送端带 JWT 调用 `PUT /blobs/:id` 上传**纯密文**（支持 HTTP `Range` / 分片断点续传，TTL 1 小时或双方确认消费后立即删除，配单对象 ≤ 100 MiB 与单用户配额）；
      - **Noise 指针帧交换**：发送端通过 Noise E2E 发送轻量 `MediaPart` / `SendMediaRequest` 指针（含 `blob_id`、`content_key`、`sha256_plain`、`sha256_cipher`、`mime_type`、`size_bytes`、`width/height`、`duration_ms`、`filename` 以及 ≤ 24 KiB 的 WebP 内联缩略图）；
      - **接收端流式解密**：凭 JWT 拉取密文后边下边解密落盘并校验 `sha256_plain`，避免大文件整块驻留内存。
 
 - **编解码、隐私与 Bridge CLI 适配策略**：
-  - **图片**：默认剥离 EXIF/GPS 隐私元数据，按最长边 2048px 转码压缩为 WebP/JPEG（可选原图开关），随消息附带 ≤ 16 KiB WebP 缩略图实现列表秒开；
+  - **图片**：最大 6 MiB（`MaxInlineMediaBytes`）；内联缩略图 ≤ 24 KiB（`MaxThumbnailBytes`）/ 320px（`ThumbnailMaxDim`，PNG 优先，退化 JPEG q78）。默认剥离 EXIF/GPS 隐私元数据，按最长边 2048px 转码压缩为 WebP/JPEG（可选原图开关）。
   - **音频**：移动端语音默认录制 Opus/M4A 32–48 kbps 单声道（~250 KiB/min，绝大部分可走 Tier A）；Android 侧展示波形与播放控制，Bridge 侧可按需调用本地 STT 转写喂给仅支持文本的 CLI；
   - **视频**：默认限制/转码 720p/1080p MP4（`faststart`），提取首帧缩略图与时长；大文件走 Tier B，若目标 CLI 不直接支持视频输入，Bridge 可按关键帧抽帧供多模态模型读取；
   - **Bridge 落盘安全**：解码后的附件仅写入当前会话工作区隔离目录 `<workspace>/.sidekick/attachments/<sha256前12位>_<sanitized_name>`，严格校验 `EvalSymlinks` 不越界后，再把路径安全引用给 CLI。
@@ -165,9 +165,9 @@ Noise transport message 上限约 64KiB，屏幕快照/大消息必须分片：
 
 - **已实现（Tier A 双向图片/音频/视频零 Relay 存储端到端传输）与后续 Tier B 大文件扩展**：
   - 已在 `remote.proto` 落地 `MediaKind`、`MediaPart`、`Part.media`、`GetMediaRequest`、`GetMediaResponse`、`UploadMediaRequest`、`UploadMediaResponse`；
-  - Bridge 侧 (`internal/bridge/media.go`, `media_upload.go`) 支持提取 Codex/Claude/工作区 Markdown/路径的图片、音频与视频（严格 `EvalSymlinks` 白名单校验），图片生成 `≤ 24 KiB`（320px）内联缩略图，音频/视频直接磁盘 `ReadAt` 按 256 KiB 分块流式响应 `GetMedia`（最高 24 MiB）；手机端分块上传走 `UploadMedia`（最高 16 MiB），校验 `sha256_plain` 后原子写入 `<cwd>/.sidekick/attachments/<sha12>_<sanitized_name>` 并自动生成 `.gitignore`，全程密文透传 Relay、不在 Relay 落盘；
+  - Bridge 侧 (`internal/bridge/media.go`, `media_upload.go`) 支持提取 Codex/Claude/工作区 Markdown/路径的图片、音频与视频（严格 `EvalSymlinks` 白名单校验），图片生成 `≤ 24 KiB`（320px）内联缩略图，音频/视频/APK 直接磁盘 `ReadAt` 按 256 KiB 分块流式响应 `GetMedia`（单块上限 1 MiB，整文件最高 48 MiB / `MaxStreamMediaBytes`）；手机端分块上传走 `UploadMedia`（最高 16 MiB / `MaxUploadMediaBytes`），校验 `sha256_plain` 后原子写入 `<cwd>/.sidekick/attachments/<sha12>_<sanitized_name>` 并自动生成 `.gitignore`，全程密文透传 Relay、不在 Relay 落盘；
   - Android 侧通过 `BitmapFactory`、`MediaPlayer` 与原生 `VideoView` 在聊天界面支持缩略图与双指缩放灯箱、内联音频播放条（真实波形进度 + 计时）及全屏视频播放弹窗，选中图片/视频/音频附件后分块加密上传并附带 `@rel_path` 引用发送给会话；
-  - 待落地（P6 后续扩展）：Relay 加密 Blob（`BlobPointer`、>16 MiB 超大视频断点续传）及服务端可选转码/STT。
+  - 待落地（P6 后续扩展）：Relay 加密 Blob（`BlobPointer`、>48 MiB 超大视频断点续传）及服务端可选转码/STT。
 
 ## 4. 仓库布局
 
@@ -222,8 +222,8 @@ sidekick.nvim/                       主仓库（nvim 插件 + 文档）
 | **P2** ✅ | 结构化历史（codex/claude/pi/devin/antigravity） | 五大 provider `Messages` 解析 + fixture 校验、fsnotify+poll watch、reset 处理 |
 | **P3** ✅ | relay 账号系统（Gin） | 登录/TOTP/token 旋转与重放吊销/设备表/GitHub OAuth/RFC 8628 device flow/admin 全链路 + 单测 |
 | **P4** ✅ | relay WSS 路由 + 配对 + Noise E2E + 重连 | `internal/noise`（XXpsk3/KK + L2 9B 分片）、`relayhub`、`relayclient`、`bridge serve`、in-process `e2etest`、`deploy/` |
-| **P5** ✅ | Android App（登录/配对/会话/统一 Chat 单视图/输入） | `core:{protocol,noise,ansi,store,relay}` + `:app` 源码/单测/Compose UI test + `assembleDebug` APK |
-| **P6** | 推送、nvim 联动、媒体完善 | 见子文档"后续"章节 |
+| **P5** ✅ | Android App（登录/配对/会话/统一 Chat 单视图/输入） | `core:{protocol,noise,ansi,store,relay,llm}` + `:app` 源码/单测/Compose UI test + `assembleDebug` APK |
+| **P6** 🚧 | 推送、nvim 联动、媒体完善 | 已完成：回合完成 / 审批提问通知与内联回复、端侧 LLM（智能标题 / 会话摘要 / 工作站简报）、媒体 Tier A 双向传输、工作区文件浏览与查看；待完成：远程推送（FCM / ntfy）、Tier B 加密 Blob。细节见子文档「后续」章节 |
 
 依赖关系：P1/P2 可并行（都纯本地）；P3/P4 顺序；P5 依赖 P4（需真实 E2E 通道联调，
 但 UI/协议层可用 fake relay 先行开发）；P6 任意顺序。
