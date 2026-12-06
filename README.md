@@ -1,9 +1,11 @@
-# ⚡ `omnipilot.nvim`
+# ⚡ Oh My Sidekick
 
 > **Next-Gen Autonomous AI Workbench for Neovim**
-> Copilot LSP Next Edit Suggestions (NES) + Multi-Agent CLI Command Center.
+> Copilot LSP Next Edit Suggestions (NES) + Multi-Agent CLI Command Center + Android App Link.
 
-![OmniPilot Banner](assets/banner.svg)
+![Oh My Sidekick banner](assets/banner.svg)
+
+🎬 **Trailer:** [`promo/trailer/dist/oh-my-sidekick.html`](promo/trailer/dist/oh-my-sidekick.html) (offline, single file) · [`promo/trailer/dist/oh-my-sidekick.mp4`](promo/trailer/dist/oh-my-sidekick.mp4)
 
 [![Neovim 0.11+](https://img.shields.io/badge/Neovim-0.11%2B-57A143?logo=neovim&logoColor=white)](https://neovim.io)
 [![Copilot NES](https://img.shields.io/badge/Copilot-NES%20LSP-blue?logo=github&logoColor=white)](https://github.com/github/copilot-language-server-release)
@@ -12,11 +14,11 @@
 
 ---
 
-## 🚀 Why OmniPilot?
+## 🚀 Why Oh My Sidekick?
 
 Most AI plugins in Neovim either offer single inline ghost-text completions **or** open an isolated chat split.
 
-**OmniPilot bridges both worlds into a unified AI execution layer**:
+**Oh My Sidekick bridges both worlds into a unified AI execution layer**:
 1. **Keystroke-level Intelligence**: Real-time **Copilot Next Edit Suggestions (NES)** with rich word- & char-level diffs, AST-aware hunks, and floating side-by-side interactive reviews.
 2. **Multi-Agent CLI Workbench**: Run **Claude Code, OpenAI Codex, Antigravity, Pi, Grok, Copilot CLI, OpenCode, and Cursor** simultaneously in tabbed Neovim terminal panes with mouse support, zoom toggle (`<a-z>`), unread badges, and auto file reloading.
 3. **Cross-Agent Fork & Reference**: Fork a running conversation across different AI models (`<A-f>`) or pipe output from one agent directly into another (`<A-a>`).

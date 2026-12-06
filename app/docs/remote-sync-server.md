@@ -215,6 +215,15 @@ bridge 侧调 `remote.lua --cleanup <sid>`（`Util.del_state`）回滚。
 - 读文件：只读普通文件；`limit` 传 0 = 256 KiB，单块上限 1 MiB；单文件可读上限 2 MiB，超出时 `truncated = true` 且数据停在 2 MiB（`offset` 已到上限时直接回 `eof`）；`is_binary` = 文件头 8 KiB 含 NUL。
 - 只读，不写、不删；relay 不解析 L3，无需改动。这不扩大权限面——手机本来就能驱动 agent 在工作区里执行命令。
 
+### 3.8 旁白追问（`BtwQuery`）与上下文压缩（`CompactSession` / `SystemEventPart`）
+
+- **`BtwQueryRequest` / `BtwQueryResponse`**（`internal/bridge/btw_compact.go`、`internal/runtime/btw.go`）：
+  - `frameOrderKey` 对 `Frame_BtwQuery` 返回空串，不进 session 串行队列，可与主会话执行、审批或提问同时并发运行。
+  - `Service.BtwQuery` 同时支持 RPC live 会话（`rtSess.MessagesPage`）、PTY/mux 会话（优先读 `History.GetMessagesPage`，缺失时抓终端清洗屏幕作为 `FallbackContext`）与历史会话；构造带引用摘录（`quote_author` / `quote_excerpt`）和最多 10 轮旁白 `history` 的无状态提示词（UTF-8 安全尾部截断），统一经 `runtime.ExecuteBtw` 唤起短命只读 CLI（覆盖 `pi -p --no-session --no-tools`、`claude`、`codex`、`antigravity`、`omp`、`grok`、`devin`）作答，不触碰主会话消息流、不改 `StreamingDraft` 与 `isRunning`。
+- **`CompactSessionRequest` / `CompactSessionResponse`**（`internal/bridge/btw_compact.go`、`internal/runtime/proc.go`）：
+  - `frameOrderKey` 按 `"sess\x00<sid>"` 串行；RPC 会话若 `IsRunning` 为真返回 `ERROR_CODE_UNAVAILABLE`，空闲时调用各驱动统一的 `Session.Compact(ctx, instructions)`（`pi_rpc`、`codex_rpc`、`claude_rpc`、`acp_rpc` 均已实现），PTY/mux 会话回退向后端发送 `/compact [instructions]`。
+  - RPC 压缩不再向主时间线插入 `/compact` 用户气泡和普通助手文本气泡，而是通过 `beginCompact` / `finishCompact` 插入 `ROLE_SYSTEM` + `SystemEventPart`（`compact_started`）并在完成/失败时通过 `updateMessage` 原地更新为 `compact_completed`（含 token 前后对比或关注点说明）或 `compact_failed`。
+
 ## 4. history 解析器（provider 存储格式）
 
 > 样本均来自真实机器（2026-11-23）。每种格式一个文件 `internal/history/<provider>.go` +

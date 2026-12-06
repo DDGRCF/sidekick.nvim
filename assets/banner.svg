@@ -44,7 +44,7 @@
 
     <!-- Main Title -->
     <text x="0" y="70" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="44" font-weight="900" fill="#ffffff" letter-spacing="-1">
-      OmniPilot<tspan fill="url(#accent)">.nvim</tspan>
+      Oh My <tspan fill="url(#accent)">Sidekick</tspan>
     </text>
 
     <!-- Subtitle -->
