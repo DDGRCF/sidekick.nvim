@@ -233,7 +233,8 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
 
 ## 10. 后续（P6+）
 
-- **推送**：v1 只做前台服务内的本地通知（已落地，见 `service/AgentEventNotifier.kt`：`回合完成` / `回合完成（静默）` / `审批与提问` / 实时工作状态四个渠道，含内联 `RemoteInput` 快捷回复与快捷审批）。远程推送（FCM / UnifiedPush·ntfy，无 GMS 也通）仍未做：relay 会看到 bridge 上报的**明文 metadata**（"session X needs attention"），内容仍是 E2E，接入前需先确认这个泄露面可接受。
+- **后台离线推送（已落地）**：除前台服务内的本地通知（`service/AgentEventNotifier.kt`：`回合完成` / `回合完成（静默）` / `审批与提问` / 实时工作状态四渠道，含内联 `RemoteInput` 快捷回复与快捷审批）外，现已支持零三方依赖的 **UnifiedPush 原生分发器协议**（ntfy / Sunup / NextPush）与 **ntfy HTTPS 主题 URL 直连**（见 `service/UnifiedPushManager.kt`、`service/UnifiedPushReceiver.kt`、`ui/OfflinePushSettings.kt`）。手机有活跃 WSS 时跳过远程推送以避免重复提醒；手机锁屏或后台被杀时，Relay 仅通过推送通道发送脱敏事件头（`kind`/`bridge_id`/`bridge_name`/`sid`/`tool`），聊天正文仍保持端到端加密。
+- **模块化代码组织**：`vm/` 拆分为 `SessionUiModels.kt` / `AuthViewModel.kt` / `HomeViewModel.kt` / `BridgeViewModel.kt` / `SessionViewModel.kt` / `PairAndSettingsViewModels.kt`；`ui/` 拆分为 `SessionScreen.kt` / `SessionHeader.kt` / `ChatTimeline.kt` / `SessionMediaDialogs.kt` / `MarkdownRenderer.kt` / `ChatComposer.kt` / `OfflinePushSettings.kt`。
 - **端侧 LLM（已落地）**：`:core:llm` + `LocalAiCoordinator` 接入 LiteRT-LM 0.20.0，支持 `MiniCPM5-2B` / `LFM3-1.7B` 两个模型、HuggingFace / HF-Mirror 直下 `.litertlm`、`AUTO` / `GPU` / `CPU` 三档后端（`GPU` 失败不静默回退）、空闲自动卸载与低电量暂停；上层产出中文智能标题、流式会话摘要（L0/L1/L2 压缩）与工作站简报（Map-Reduce + 只读 `@Tool` 钻取）。Room 侧对应 `session_ai_meta` v4 与 `__workstation_briefing__` 缓存。
 - agy 结构化历史已在 Go bridge 落地（`conversation_summaries.db` + `brain/<uuid>/.system_generated/logs/transcript.jsonl`），App 侧已切换为统一 Chat 单视图（Terminal tab 已删除）。
 - **后续（Tier B 超大媒体扩展）**：>48 MiB 超大视频加密 Blob 中继断点续传（`BlobPointer`）、移动端直接录制 Opus 语音条与 Media3 高级自定义控制。

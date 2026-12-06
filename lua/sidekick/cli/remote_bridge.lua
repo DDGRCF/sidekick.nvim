@@ -1,4 +1,5 @@
 local Config = require("sidekick.config")
+local Panel = require("sidekick.cli.panel")
 local Resume = require("sidekick.cli.resume")
 local Session = require("sidekick.cli.session")
 local State = require("sidekick.cli.state")
@@ -7,6 +8,7 @@ local Util = require("sidekick.util")
 local M = { did_setup = false }
 
 M._opening = {} ---@type table<string,{started:number,session?:sidekick.cli.Session}>
+M._last_register_ms = 0
 
 local SEVERITY_NAMES = {
   [vim.diagnostic.severity.ERROR] = "error",
@@ -75,12 +77,24 @@ function M.setup()
       pcall(M.register_server)
     end,
   })
+  vim.api.nvim_create_autocmd("FocusGained", {
+    group = group,
+    callback = function()
+      local now = vim.uv.now()
+      if now - (M._last_register_ms or 0) < 2000 then
+        return
+      end
+      M._last_register_ms = now
+      pcall(M.register_server)
+    end,
+  })
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = group,
     callback = function()
       pcall(M.unregister_server)
     end,
   })
+  M._last_register_ms = vim.uv.now()
   pcall(M.register_server)
 end
 
@@ -226,7 +240,35 @@ function M.snapshot(cwd)
   }
 end
 
----@param opts? {tool?:string,cwd?:string,conversation_id?:string,sid?:string,title?:string}
+---@param sess sidekick.cli.Session
+local function focus_existing_tab(sess)
+  if type(Panel.panels) ~= "table" or not sess then
+    return
+  end
+  local ids = {}
+  if sess.id then
+    ids[sess.id] = true
+  end
+  if sess.parent and sess.parent.id then
+    ids[sess.parent.id] = true
+  end
+  if next(ids) == nil then
+    return
+  end
+  local cur_tab = vim.api.nvim_get_current_tabpage()
+  for tab, p in pairs(Panel.panels) do
+    if tab ~= cur_tab and vim.api.nvim_tabpage_is_valid(tab) and type(p.order) == "table" then
+      for _, id in ipairs(p.order) do
+        if ids[id] then
+          pcall(vim.api.nvim_set_current_tabpage, tab)
+          return
+        end
+      end
+    end
+  end
+end
+
+---@param opts? {tool?:string,cwd?:string,conversation_id?:string,sid?:string,title?:string,focus?:boolean}
 ---@return table
 function M.open_conversation(opts)
   opts = type(opts) == "table" and opts or {}
@@ -241,97 +283,113 @@ function M.open_conversation(opts)
   local cwd = Session.cwd({ cwd = (type(opts.cwd) == "string" and opts.cwd ~= "") and opts.cwd or nil })
   local conv_id = type(opts.conversation_id) == "string" and opts.conversation_id or ""
   local mode = conv_id ~= "" and "resume" or "show"
+  -- Keep the user's current editor window / floating popup intact by default unless
+  -- focus is explicitly requested; the Sidekick panel still opens and activates the tab.
+  local should_focus = opts.focus == true
 
-  vim.schedule(function()
-    if conv_id ~= "" then
-      local opening_key = tool.name .. "\0" .. conv_id
-      local opening = M._opening[opening_key]
-      if opening then
+  if conv_id ~= "" then
+    local opening_key = tool.name .. "\0" .. conv_id
+    local opening = M._opening[opening_key]
+    if opening then
+      vim.schedule(function()
         if opening.session then
-          State.attach(State.get_state(opening.session), { show = true, focus = true, cwd = cwd })
+          focus_existing_tab(opening.session)
+          State.attach(State.get_state(opening.session), { show = true, focus = should_focus, cwd = cwd })
         else
           Util.info(
             ("CLI tool `%s` is already opening this conversation; not starting a duplicate resume"):format(tool.name)
           )
         end
-        return
-      end
+      end)
+      return { ok = true, mode = "reuse", cwd = cwd }
+    end
 
-      local function conv_matches(sess)
-        if not sess then
-          return false
-        end
-        local scid = sess.conversation and sess.conversation.id
-        if scid == conv_id then
-          return true
-        end
-        if scid == nil then
-          local live = Resume.capture(sess)
-          scid = live and live.id or nil
-          if scid == conv_id then
-            pcall(Session.set_conversation, sess, live)
-            return true
-          end
-        end
+    local function conv_matches(sess)
+      if not sess then
         return false
       end
+      local scid = sess.conversation and sess.conversation.id
+      if scid == conv_id then
+        return true
+      end
+      if scid == nil then
+        local live = Resume.capture(sess)
+        scid = live and live.id or nil
+        if scid == conv_id then
+          pcall(Session.set_conversation, sess, live)
+          return true
+        end
+      end
+      return false
+    end
 
-      for _, s in pairs(Session._attached) do
-        if s.tool and s.tool.name == tool.name then
-          if
-            conv_matches(s)
-            or conv_matches(s.parent)
-            or (opts.sid and (s.id == opts.sid or (s.parent and s.parent.id == opts.sid)))
-          then
-            State.attach(State.get_state(s), { show = true, focus = true, cwd = cwd })
-            return
-          end
+    for _, s in pairs(Session._attached) do
+      if s.tool and s.tool.name == tool.name then
+        if
+          conv_matches(s)
+          or conv_matches(s.parent)
+          or (opts.sid and (s.id == opts.sid or (s.parent and s.parent.id == opts.sid)))
+        then
+          vim.schedule(function()
+            focus_existing_tab(s)
+            State.attach(State.get_state(s), { show = true, focus = should_focus, cwd = cwd })
+          end)
+          return { ok = true, mode = "reuse", cwd = cwd }
         end
       end
-      -- A tmux/zellij pane can keep the provider process alive without an
-      -- attached terminal. Attach it instead of spawning a second `resume`
-      -- for the same conversation, which would conflict with the live
-      -- writer or fork the transcript.
-      local attached_mux = {} ---@type table<string,boolean>
-      for _, a in pairs(Session._attached) do
-        if a.parent and a.parent.id then
-          attached_mux[a.parent.id] = true
-        end
-        if a.mux_session then
-          attached_mux[a.mux_session] = true
-        end
-        if a.id then
-          attached_mux[a.id] = true
-        end
+    end
+
+    -- A tmux/zellij pane can keep the provider process alive without an
+    -- attached terminal. Attach it instead of spawning a second `resume`
+    -- for the same conversation, which would conflict with the live
+    -- writer or fork the transcript.
+    local attached_mux = {} ---@type table<string,boolean>
+    for _, a in pairs(Session._attached) do
+      if a.parent and a.parent.id then
+        attached_mux[a.parent.id] = true
       end
-      for _, s in ipairs(Session.sessions({ refresh = true })) do
-        if s.tool and s.tool.name == tool.name and not attached_mux[s.id] and conv_matches(s) then
-          State.attach(State.get_state(s), { show = true, focus = true, cwd = cwd })
-          return
-        end
+      if a.mux_session then
+        attached_mux[a.mux_session] = true
       end
-      local conv = { id = conv_id, provider = tool.name, resumable = true }
-      local saved = { tool = tool.name, cwd = cwd, conversation = conv }
-      -- Provider-owned writer state (e.g. codex thread-writer locks) covers
-      -- live writers outside mux panes, like a CLI started manually in
-      -- another terminal.
-      local pre_ok, pre_reason = Resume.preflight(tool, saved)
-      if not pre_ok and (pre_reason == "active_writer" or pre_reason == "writer_unknown") then
-        if pre_reason == "active_writer" then
-          Util.error(
-            ("CLI tool `%s` already has an active conversation writer; not starting a duplicate resume"):format(
-              tool.name
-            )
-          )
-        else
-          Util.error(
-            ("CLI tool `%s` writer state could not be confirmed (flock is unavailable or failed); not starting a duplicate resume"):format(
-              tool.name
-            )
-          )
-        end
-        return
+      if a.id then
+        attached_mux[a.id] = true
       end
+    end
+    for _, s in ipairs(Session.sessions({ refresh = true })) do
+      if s.tool and s.tool.name == tool.name and not attached_mux[s.id] and conv_matches(s) then
+        vim.schedule(function()
+          focus_existing_tab(s)
+          State.attach(State.get_state(s), { show = true, focus = should_focus, cwd = cwd })
+        end)
+        return { ok = true, mode = "attach_mux", cwd = cwd }
+      end
+    end
+
+    local conv = { id = conv_id, provider = tool.name, resumable = true }
+    local saved = { tool = tool.name, cwd = cwd, conversation = conv }
+    -- Provider-owned writer state (e.g. codex thread-writer locks) covers
+    -- live writers outside mux panes, like a CLI started manually in
+    -- another terminal. Check synchronously so the caller gets an accurate
+    -- error instead of a false ok=true before vim.schedule runs.
+    local pre_ok, pre_reason = Resume.preflight(tool, saved)
+    if not pre_ok and (pre_reason == "active_writer" or pre_reason == "writer_unknown") then
+      local msg
+      if pre_reason == "active_writer" then
+        msg = ("CLI tool `%s` already has an active conversation writer; not starting a duplicate resume"):format(
+          tool.name
+        )
+      else
+        msg = ("CLI tool `%s` writer state could not be confirmed (flock is unavailable or failed); not starting a duplicate resume"):format(
+          tool.name
+        )
+      end
+      Util.error(msg)
+      return { ok = false, error = pre_reason .. ": " .. msg }
+    end
+
+    local entry = { started = vim.uv.now() }
+    M._opening[opening_key] = entry
+    vim.schedule(function()
       local cmd, res_mode = Resume.command(tool, saved)
       local env = Resume.env(tool, saved)
       local effective_tool = tool
@@ -341,8 +399,6 @@ function M.open_conversation(opts)
           env = type(env) == "table" and vim.tbl_extend("force", vim.deepcopy(tool.env or {}), env) or tool.env,
         })
       end
-      local entry = { started = vim.uv.now() }
-      M._opening[opening_key] = entry
       local sess = Session.new({
         tool = effective_tool,
         cwd = cwd,
@@ -356,10 +412,13 @@ function M.open_conversation(opts)
           M._opening[opening_key] = nil
         end
       end, 10000)
-      State.attach(State.get_state(sess), { show = true, focus = true, cwd = cwd })
-      return
-    end
-    require("sidekick.cli").show({ name = tool.name, cwd = cwd, focus = true })
+      State.attach(State.get_state(sess), { show = true, focus = should_focus, cwd = cwd })
+    end)
+    return { ok = true, mode = mode, cwd = cwd }
+  end
+
+  vim.schedule(function()
+    require("sidekick.cli").show({ name = tool.name, cwd = cwd, focus = should_focus })
   end)
 
   return { ok = true, mode = mode, cwd = cwd }

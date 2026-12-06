@@ -222,7 +222,9 @@ describe("cli remote_bridge", function()
       Resume.preflight = function()
         return false, "active_writer"
       end
-      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      local res = RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.is_false(res.ok)
+      assert.is_truthy(res.error:find("active_writer", 1, true))
       assert.are.equal(0, calls.new)
       assert.are.equal(0, #calls.attach)
       assert.are.equal(1, #calls.errors)
@@ -233,9 +235,25 @@ describe("cli remote_bridge", function()
       Resume.preflight = function()
         return false, "writer_unknown"
       end
-      RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      local res = RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.is_false(res.ok)
+      assert.is_truthy(res.error:find("writer_unknown", 1, true))
       assert.are.equal(0, calls.new)
       assert.are.equal(1, #calls.errors)
+    end)
+
+    it("opens panel without stealing editor focus by default", function()
+      local seen_opts = nil
+      State.attach = function(state, opts)
+        seen_opts = opts
+        calls.attach[#calls.attach + 1] = state.session
+        return state
+      end
+      local res = RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
+      assert.is_true(res.ok)
+      assert.is_table(seen_opts)
+      assert.is_true(seen_opts.show)
+      assert.is_false(seen_opts.focus)
     end)
 
     it("spawns when preflight fails for non-blocked reasons", function()

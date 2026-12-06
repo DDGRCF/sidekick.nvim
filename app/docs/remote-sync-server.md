@@ -364,6 +364,9 @@ GET   /devices                             → 本账号设备列表
 POST  /devices/enroll                      → bridge 设备凭证 → 创建 enrollment（pending）
 GET   /devices/enroll/poll?token=          → bridge 轮询批准状态
 POST  /devices/enroll/approve              → phone 批准 bridge
+PUT   /devices/:id/push                    → phone 注册/更新离线推送 endpoint（UnifiedPush / ntfy）
+DELETE /devices/:id/push                   → phone 清除离线推送配置
+POST  /devices/:id/push/test               → phone 触发一条测试推送
 DELETE /devices/:id                        → 吊销（断开其 WSS）
 GET   /admin/users                         → 用户列表
 GET   /admin/audit                         → audit_events 分页
@@ -387,7 +390,8 @@ device_codes(device_code PK, user_code UNIQUE, user_id NULLABLE,
              interval_s, expires_at, approved_at NULLABLE);     -- CLI 设备授权流
 refresh_tokens(id PK, user_id, family_id, token_hash, expires_at, revoked_at NULLABLE);
 devices(id PK, user_id NULLABLE, kind CHECK(kind IN ('phone','bridge')),
-        name, pubkey, enroll_state TEXT, created_at, last_seen_at, revoked_at NULLABLE);
+        name, pubkey, enroll_state TEXT, push_endpoint TEXT, push_kind TEXT,
+        created_at, last_seen_at, revoked_at NULLABLE);
 enrollments(id PK, bridge_device_id, user_code, poll_token, user_id NULLABLE,
             expires_at, approved_at NULLABLE);
 audit_events(id PK, user_id NULLABLE, device_id NULLABLE, event, detail, ip, ts);
@@ -422,6 +426,7 @@ migrations 在 `store/migrations/0001_init.sql` 起按序，`BEGIN IMMEDIATE` �
 - relay **不缓存** E2E 帧；对端不在线立即回 `{error:"peer_offline"}` 给发送方。
 - ping/pong：relay 默认每 20s ping，25s 无 pong 判死并广播 `updated`（离线）给已配对端；ping 等待与普通数据写出分离，移动端短暂卡顿不会阻塞已排队 E2E 帧。
 - 吊销生效：删 device 时主动 close 其 socket 并通知对端。
+- 后台离线推送（`internal/push` + `bridge/push_watcher`）：bridge 在无在线手机订阅时独立轮询活跃 RPC 会话，并在关键状态跃迁（`approval` / `question` / `turn_completed` / `error`）通过 WSS 文本控制帧 `{"type":"push_notify","kind":...,"sid":...,"tool":...}` 上报脱敏事件头；relay 仅向同账号下**当前离线**且配置了 `push_endpoint` 的手机派发 HTTPS 推送（禁止私网/回环 IP 与重定向以防 SSRF，按设备/会话/类型限流 15s，`approval`/`question` 3s），提示词与聊天正文不离开 E2E Noise 隧道。
 
 ### 5.5 设备标识与 enroll/pairing（relay 侧）
 
