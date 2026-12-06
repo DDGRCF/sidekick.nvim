@@ -19,6 +19,7 @@ describe("cli workspace", function()
   local workspace_autorestore
   local restore_pending
   local restore_waiters
+  local retain
 
   before_each(function()
     saved_workspace = Util.get_state("cli-workspace")
@@ -30,6 +31,8 @@ describe("cli workspace", function()
     workspace_autorestore = Config.cli.workspace.autorestore
     restore_pending = Workspace.restore_pending
     restore_waiters = Workspace.restore_waiters
+    retain = Workspace.retain
+    Workspace.retain = {}
   end)
 
   after_each(function()
@@ -50,6 +53,7 @@ describe("cli workspace", function()
     Config.cli.workspace.autorestore = workspace_autorestore
     Workspace.restore_pending = restore_pending
     Workspace.restore_waiters = restore_waiters
+    Workspace.retain = retain or {}
     Workspace.partial = false
     Workspace.restoring = false
     if saved_workspace == nil then
@@ -382,5 +386,144 @@ describe("cli workspace", function()
     -- The second automatic restore only rechecks the provider-owned writer
     -- state; it does not start another resume process.
     assert.are.equal(2, calls)
+  end)
+
+  it("keeps a blocked agent in the snapshot across the autosave that follows", function()
+    local cwd = vim.fn.getcwd()
+    local preflight = Resume.preflight
+    Resume.preflight = function()
+      return false, "active_writer"
+    end
+    Session.sessions = function()
+      return {}
+    end
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {
+        {
+          key = "blocked-agent",
+          tool = "codex",
+          cwd = cwd,
+          backend = "terminal",
+          instance_id = "agent0001",
+          conversation = { provider = "codex", id = "conversation-42", resumable = true },
+        },
+      },
+      panels = {
+        { tab = { id = "blocked-panel", cwd = cwd }, order = { "blocked-agent" }, pinned = {}, layout = "right", sizes = {} },
+      },
+    })
+    vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = "blocked-panel"
+
+    Workspace.restore({ silent = true })
+    -- The autosave that follows a restore used to rebuild the snapshot from
+    -- live terminals only, which erased the blocked agent and made the next
+    -- start resume whatever stale conversation was left in the file.
+    local state = Workspace.save({ silent = true })
+
+    Resume.preflight = preflight
+    assert.are.equal(1, #state.agents)
+    assert.are.equal("blocked-agent", state.agents[1].key)
+    assert.are.equal("conversation-42", state.agents[1].conversation.id)
+    assert.is_true(state.agents[1].restore_blocked)
+    assert.are.equal(1, state.agents[1].blocked_count)
+  end)
+
+  it("drops an agent that keeps failing to restore so startup stops retrying", function()
+    local cwd = vim.fn.getcwd()
+    local preflight = Resume.preflight
+    Resume.preflight = function()
+      return false, "active_writer"
+    end
+    Session.sessions = function()
+      return {}
+    end
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {
+        {
+          key = "stuck-agent",
+          tool = "codex",
+          cwd = cwd,
+          backend = "terminal",
+          instance_id = "agent0002",
+          conversation = { provider = "codex", id = "conversation-7", resumable = true },
+          restore_blocked = true,
+          blocked_count = 2,
+        },
+      },
+      panels = {
+        { tab = { id = "stuck-panel", cwd = cwd }, order = { "stuck-agent" }, pinned = {}, layout = "right", sizes = {} },
+      },
+    })
+    vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = "stuck-panel"
+
+    local result = Workspace.restore({ silent = true })
+    local state = Util.get_state("cli-workspace")
+    Resume.preflight = preflight
+
+    assert.are.equal(0, result.restored)
+    assert.are.same({}, state.agents)
+    assert.are.same({}, state.panels[1].order)
+  end)
+
+  it("forgets an agent once the writer conflict clears and it restores", function()
+    local cwd = vim.fn.getcwd()
+    local preflight = Resume.preflight
+    local verify = Resume.verify
+    Resume.preflight = function()
+      return true
+    end
+    Resume.verify = function()
+      return true
+    end
+    Session.sessions = function()
+      return {}
+    end
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {
+        {
+          key = "recovered-agent",
+          tool = "codex",
+          cwd = cwd,
+          backend = "terminal",
+          instance_id = "agent0003",
+          conversation = { provider = "codex", id = "conversation-9", resumable = true },
+          restore_blocked = true,
+          blocked_count = 2,
+        },
+      },
+      panels = {
+        {
+          tab = { id = "recovered-panel", cwd = cwd },
+          order = { "recovered-agent" },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
+      },
+    })
+    vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = "recovered-panel"
+
+    Workspace.restore({ silent = true })
+    local state = Util.get_state("cli-workspace")
+    Resume.preflight = preflight
+    Resume.verify = verify
+
+    assert.is_nil(state.agents[1].restore_blocked)
+    assert.is_nil(state.agents[1].blocked_count)
   end)
 end)

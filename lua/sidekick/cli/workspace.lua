@@ -3,10 +3,26 @@ local Resume = require("sidekick.cli.resume")
 local Session = require("sidekick.cli.session")
 local Util = require("sidekick.util")
 
-local M = { did_setup = false, restoring = false, partial = false, restore_pending = false, restore_waiters = {} }
+local M = {
+  did_setup = false,
+  restoring = false,
+  partial = false,
+  restore_pending = false,
+  restore_waiters = {},
+  --- Agents this editor session could not restore. They are merged back into
+  --- every save so a transient failure (provider writer conflict, a cwd that is
+  --- momentarily unmounted) never deletes the only record of them.
+  retain = {},
+}
 
 local state_key = "cli-workspace"
 local version = 1
+
+-- How many consecutive restores may report the same agent as blocked before the
+-- entry is dropped. Without a ceiling a permanently unresumable conversation
+-- (deleted transcript, provider that renamed its session layout) would occupy the
+-- snapshot forever and be retried on every single start.
+local max_blocked_restores = 3
 
 ---@class sidekick.cli.WorkspaceAgent
 ---@field key string
@@ -20,6 +36,8 @@ local version = 1
 ---@field forked_from? sidekick.cli.ForkInfo
 ---@field status? sidekick.cli.ActivityStatus
 ---@field restore_blocked? boolean defer automatic retries while a provider writer conflict remains
+---@field blocked_count? integer consecutive restores that reported this agent blocked
+---@field panel_id? string panel (`tab.id`) this agent was last restored into
 
 ---@class sidekick.cli.WorkspaceState
 ---@field version integer
@@ -60,6 +78,13 @@ function M.snapshot()
     end
   end
 
+  local panel_of = {}
+  for _, p in ipairs(panels) do
+    for _, key in ipairs(p.order) do
+      panel_of[key] = p.tab.id
+    end
+  end
+
   local agents = {}
   for _, t in pairs(require("sidekick.cli.terminal").terminals) do
     local key = terminal_key(t)
@@ -79,6 +104,7 @@ function M.snapshot()
         conversation = Resume.capture_cached(t),
         forked_from = vim.deepcopy(t.forked_from or session.forked_from),
         status = t.status,
+        panel_id = panel_of[key],
       }
     end
   end
@@ -88,11 +114,49 @@ function M.snapshot()
   return { version = version, saved_at = os.time(), agents = agents, panels = panels }
 end
 
+--- Agents that were present in the previous snapshot but are not running now are
+--- put back, together with the panel they belonged to. Restoring is best-effort:
+--- a blocked agent must survive the save that follows it, otherwise one writer
+--- conflict silently erases the conversation from every future start.
+---@param state sidekick.cli.WorkspaceState
+---@return sidekick.cli.WorkspaceState
+local function merge_retained(state)
+  if vim.tbl_isempty(M.retain) then
+    return state
+  end
+  local present = {}
+  for _, agent in ipairs(state.agents) do
+    present[agent.key] = true
+  end
+  local panels = {}
+  for _, panel in ipairs(state.panels) do
+    panels[panel.tab.id] = panel
+  end
+  for _, agent in ipairs(M.retain) do
+    if not present[agent.key] then
+      present[agent.key] = true
+      local copy = vim.deepcopy(agent)
+      local panel = panels[copy.panel_id or ""] or state.panels[1]
+      if panel then
+        copy.panel_id = copy.panel_id or panel.tab.id
+        if not vim.tbl_contains(panel.order, copy.key) then
+          panel.order[#panel.order + 1] = copy.key
+        end
+      end
+      state.agents[#state.agents + 1] = copy
+    end
+  end
+  table.sort(state.agents, function(a, b)
+    return a.key < b.key
+  end)
+  return state
+end
+
 ---@param opts? {silent?:boolean}
 ---@return sidekick.cli.WorkspaceState?
 ---@return string? error
 function M.save(opts)
-  local state = M.snapshot()
+  local state = merge_retained(M.snapshot())
   local ok, err = Util.set_state(state_key, state)
   if not ok then
     Util.error("Failed to save Sidekick workspace: " .. tostring(err))
@@ -376,6 +440,10 @@ local function discard_agents(saved, keys, silent)
       end
     end
   end
+  -- A dropped agent must not be merged back by the next save.
+  M.retain = vim.tbl_filter(function(agent)
+    return not keys[agent.key]
+  end, M.retain)
   local ok, err = Util.set_state(state_key, saved)
   if not ok and not silent then
     Util.error("Failed to discard unresumable Sidekick agents: " .. tostring(err))
@@ -399,10 +467,6 @@ function M.restore(opts)
     return { restored = 0, failed = {}, modes = {} }
   end
   local cleared_blocks = false
-  local blocked_before = {}
-  for _, agent in ipairs(saved.agents or {}) do
-    blocked_before[agent.key] = agent.restore_blocked == true
-  end
   if not silent then
     for _, agent in ipairs(saved.agents or {}) do
       if agent.restore_blocked then
@@ -440,20 +504,54 @@ function M.restore(opts)
       end
     end
 
+    -- Block accounting runs before the snapshot is rewritten so what is
+    -- persisted matches what was actually attempted.
+    local block_state_changed = cleared_blocks
+    local unrecoverable = {}
+    for _, agent in ipairs(saved.agents or {}) do
+      if restored[agent.key] then
+        -- A successful attach/resume is proof the conflict is gone.
+        if agent.restore_blocked or agent.blocked_count then
+          agent.restore_blocked = nil
+          agent.blocked_count = nil
+          block_state_changed = true
+        end
+      elseif blocked_agents[agent.key] then
+        -- A provider writer conflict is usually transient (another nvim or a
+        -- mux pane owns the conversation), so the flag stops the automatic
+        -- restore from spawning a duplicate writer on every start. The ceiling
+        -- stops a permanently unopenable conversation from being retried
+        -- forever: it is dropped instead of failing on every launch.
+        local attempts = (agent.blocked_count or 0) + 1
+        if attempts >= max_blocked_restores then
+          unrecoverable[agent.key] = true
+          discarded[agent.key] = true
+        end
+        if not agent.restore_blocked or agent.blocked_count ~= attempts then
+          agent.restore_blocked = true
+          agent.blocked_count = attempts
+          block_state_changed = true
+        end
+      end
+    end
+
     -- These entries can never be resumed after the process has exited. Persist
     -- their removal before restoring panels so they cannot fail on every startup.
     local discarded_ok = discard_agents(saved, discarded, silent)
 
-    local block_state_changed = cleared_blocks
+    -- Everything the restore could not bring up is retained verbatim, so the
+    -- autosave that follows cannot delete the only record of a conversation that
+    -- failed for a transient reason. Agents that were restored successfully are
+    -- deliberately absent: closing one must remove it for good. The block
+    -- ceiling and `:Sidekick cli workspace clear` bound how long a permanently
+    -- broken entry can survive.
+    M.retain = {}
     for _, agent in ipairs(saved.agents or {}) do
-      if blocked_before[agent.key] ~= (agent.restore_blocked == true) then
-        block_state_changed = true
-      end
-      if blocked_agents[agent.key] and not agent.restore_blocked then
-        agent.restore_blocked = true
-        block_state_changed = true
+      if not restored[agent.key] then
+        M.retain[#M.retain + 1] = vim.deepcopy(agent)
       end
     end
+
     if block_state_changed then
       local blocks_ok, blocks_err = Util.set_state(state_key, saved)
       if not blocks_ok and not silent then
@@ -490,6 +588,14 @@ function M.restore(opts)
         terminal:close()
         restored[key] = nil
         failed[#failed + 1] = { agent = { key = key, tool = terminal.tool.name }, error = "panel restore failed" }
+        -- The agent came alive but had nowhere to land: keep a record of it so
+        -- the next start can try again instead of losing the conversation.
+        for _, agent in ipairs(saved.agents or {}) do
+          if agent.key == key then
+            M.retain[#M.retain + 1] = vim.deepcopy(agent)
+            break
+          end
+        end
       end
     end
     local restored_count = vim.tbl_count(restored)
@@ -511,6 +617,12 @@ function M.restore(opts)
             blocked_count
           )
         end
+        if not vim.tbl_isempty(unrecoverable) then
+          lines[#lines + 1] = ("- %d agent(s) dropped after %d failed restores"):format(
+            vim.tbl_count(unrecoverable),
+            max_blocked_restores
+          )
+        end
         Util.warn(lines)
       end
       if #panel_failures > 0 then
@@ -528,6 +640,13 @@ function M.restore(opts)
     for key, terminal in pairs(restored) do
       if restore_modes[key] ~= "attached" then
         terminal:close()
+      end
+    end
+    -- A crash mid-restore must not let the next save erase every saved agent.
+    M.retain = {}
+    for _, agent in ipairs(saved.agents or {}) do
+      if not restored[agent.key] then
+        M.retain[#M.retain + 1] = vim.deepcopy(agent)
       end
     end
     M.partial = true
