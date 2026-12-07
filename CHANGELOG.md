@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Bug Fixes
+- Android (Offline push settings): stop presenting「关闭离线推送」as a peer of「发送测试推送」. Both were 48 dp buttons in one `FlowRow`, so on a narrow screen or with a raised font scale the row wrapped and the destructive action landed directly under the harmless one at identical size — while actually clearing the endpoint, unregistering the distributor and wiping the ntfy cursor. The test push stays a `FilledTonalButton`; disabling is now a low-weight error-coloured `TextButton` in every state (including the「取消待定注册」variant, which used to look different from its other-state twin).
 - Remote sync (Direct ntfy push): make the phone actually consume its own ntfy topic. `PUT /devices/:id/push` only ever registered a *publish* URL, so the「ntfy 主题 URL」mode published into the ntfy app's shade and never reached the app — approvals and questions surfaced as plain「回合已完成」, the four notification channels and the session deep link were lost, and relay-side ntfy bodies were human prose that the receiver could only fall back on. `internal/push` now sends the same JSON envelope on both channels (keeping `Title`/`Priority`/`Tags` headers for ntfy's own clients), `NtfySubscriber` streams `GET <topic>/json` with a persisted `since=` cursor (12 h ntfy cache replay after a process death), exponential backoff, and parking while the relay tunnel is connected, and the settings card warns that subscribing the same topic in the ntfy app duplicates every alert.
 
 ### Features
