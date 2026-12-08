@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- Remote sync & Android (Remember model and thinking effort): add explicit per-tool defaults through `GetAgentDefault` / `SetAgentDefault` / `ClearAgentDefault`. The session settings header shows `设为默认`, `更新默认`, or `已默认`; saving captures the visible model+effort pair and clearing asks for confirmation. Defaults live in `<state_dir>/agent-defaults.json` (plain 0600 JSON, atomic writes), not Room/DataStore and not the agent's desktop config. Fresh sessions apply the pair after the handshake; resumed conversations and already-running sessions are never rewritten.
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes

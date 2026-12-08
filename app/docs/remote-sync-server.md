@@ -247,6 +247,16 @@ bridge 侧调 `remote.lua --cleanup <sid>`（`Util.del_state`）回滚。
 - **`folder_name` 校验**：仅允许创建单级子目录，禁止 `.`、`..`、`/`、`\` 与 NUL 字符；已存在目录或同名文件返回 `ERROR_CODE_INVALID_ARGUMENT`。
 - **原子持久化与并发同步**：当 `register_workspace = true` 时，经 `config.SaveBridgeWorkspaces`（临时文件 `0600` + `fsync` + 原子重命名）仅更新 `config.toml` 的 `workspaces` 字段并保留其余配置，同时受 `Service.cfgMu` / `wsWriteMu` 与 `MediaStore.SetWorkspaces` 保护即时生效，后续 `StartSession` / `ValidateWorkspace` 与媒体解析无需重启 bridge。
 
+### 3.10 手机默认模型与思考强度（`agent-defaults.json`）
+
+手机可为一个 tool 显式保存一组 `{model, thinking_level}`，仅用于**新会话**：
+
+- `GetAgentDefaultRequest{tool}` / `SetAgentDefaultRequest{tool,model,thinking_level}` / `ClearAgentDefaultRequest{tool}`，响应统一为 `AgentDefaultResponse{default}`；`Hello.capabilities` 包含 `agent_defaults`。
+- 持久化位置为 `<state_dir>/agent-defaults.json`，普通 JSON 文件（0600、临时文件 + fsync + 原子重命名），**不是数据库**，不写 agent 自己的桌面配置文件。损坏时 bridge 启动失败，避免静默遗忘用户选择。
+- 新会话握手并完成 agent/bridge 的默认强度回退后，runtime 再套用手机默认；模型已从 agent 目录消失时整组跳过，强度按目标模型声明档位向上收敛。`resume_conversation_id` 非空绝不套用。
+- 保存/清除只影响未来新会话，不改写当前会话；同 tool 的写操作在 frame dispatcher 中保序。
+
+
 ## 4. history 解析器（provider 存储格式）
 
 > 样本均来自真实机器（2026-11-23）。每种格式一个文件 `internal/history/<provider>.go` +

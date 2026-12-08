@@ -165,6 +165,7 @@ App → Custom Tab: GET /auth/github/start?redirect_uri=sidekick://auth/callback
 - `thinking`、`tool_call`/`tool_result` 采用轻量无边框内联折叠条，点开才展开等宽 JSON/输出；
 - `media` 媒体卡片：支持真实 PNG/JPEG/WebP 缩略图预览与全屏双指缩放灯箱（自动触发 `GetMediaRequest` 拉取并校验原图）、视频封面与全屏 `VideoView` 播放弹窗（点击后加密拉取并播放）、内联 `MediaPlayer` 音频波形与进度播放条，以及底部图片/视频/音频选择后分块加密上传（`UploadMediaRequest` ≤ 16 MiB）并以 `@rel_path` 发送给会话；
 - **工作区面板「文件」tab（只读目录浏览）**：顶部「改动/分支」胶囊打开的工作区面板新增第三个 tab `文件`（顺序 `变更 Diff` | `文件` | `Neovim`，另两个 tab 行为不变）。用 `ListDirRequest` 逐级浏览会话工作区：面包屑每段可点、目录在前文件在后、当前目录内本地过滤（不发 RPC）、单目录 1000 项上限提示、系统返回键先回上一级（到根目录才关面板）、按会话记住上次停留目录；点文件用 `ReadFileRequest` 分页读取（`limit=0` 即 bridge 默认 256 KiB，`!eof` 时底部「加载更多」按 `next_offset` 续读）。查看器为全屏 Dialog：文本 = 等宽 + 行号 + 横向滚动 + 复制按钮 + `dev.snipme:highlights-jvm` 语法高亮（18 种语言，扩展名不支持或文本 > 200 KiB 时退化为纯等宽，高亮在 `Dispatchers.Default` 上算）；图片（png/jpg/jpeg/webp/gif）按 1 MiB 分块拉整文件后解码预览（降采样到 2048）；其余 `is_binary` 文件显示「无法预览二进制文件」+ 大小；`truncated` 提示「文件超过 2 MiB，仅显示前 2 MiB」。全程只读，没有写 / 下载 / 分享。
+- **模型与思考强度的默认配置**：会话设置面板「模型与思考控制」标题右侧提供 `设为默认` / `更新默认` / `已默认` 按钮，不附加说明小字。`设为默认` 直接保存当前可见组合；`更新默认` 弹出当前/默认对比，可「更新为当前」或「取消默认」；`已默认` 点开后确认取消。默认按 tool 分开，读取/保存/取消走 `GetAgentDefault` / `SetAgentDefault` / `ClearAgentDefault`，bridge 在新会话握手后套用，恢复旧会话不套用。
 - **同机 Agent 工作移交（Handover）**：会话顶部更多菜单提供 `"移交给其他 Agent"`，弹出面板支持选择同机其他 Agent（自动新建同目录会话）或注入到同机另一运行中会话，默认仅发送来源 Agent / Session ID / 工作区元信息与用户输入的交接说明（附带最近对话/终端上下文作为默认关闭的可选项），通过 `HandoverSessionRequest` 交接并直接切换进入目标 Agent 会话；
 - **旁白追问独立浮层（`BtwBottomSheet` + `BtwQuery` RPC）**：`/btw` 不再寄生在主聊天流中。可通过主输入框输入 `/btw [问题]`（最高优先级拦截，先于待处理审批/提问卡片执行且兼容带引用正文）、`/` 补全选择 `btw`、长按任意回复/消息点 `"旁白追问 (/btw)"`、审批/提问卡片右上角 `"旁白"` 快捷按钮以及顶栏更多菜单随时拉起可展开的 `BtwBottomSheet`；支持附带引用上下文、多轮旁白追问、取消、失败重试与一键复制，且无论会话是否运行、是否挂着审批或提问卡、或是 PTY/历史会话均可正常作答；
 - **上下文压缩系统分隔条与专项命令处理**：`/compact [focus]`、高占用提醒条与设置页「压缩」统一走 `CompactSessionRequest`；时间线对 `UiPart.SystemEvent` 渲染居中的 `SystemEventDividerRow`（`compact_started` 转圈 → 原地更新为 `compact_completed` token 对比或 `compact_failed` 错误提示），压缩进行中自动抑制伪造的 `"思考中…"` 流式草稿；`/context` 命令则直接打开会话设置与用量面板，不再当普通文本发给模型；
@@ -202,6 +203,7 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
 - 敏感项（DataStore + `datastore-tink`，key 存 AndroidKeyStore）：`refresh_token`、
   `noise_static_priv`、`peer_pins`（Map<deviceId,pubkey>）、`last_bridge_id`、
   以及外观偏好 `theme_mode`（`system|dark|light`，登出保留）。
+- 模型+思考强度默认配置不写入 Room/DataStore，由 bridge 保存在 `<state_dir>/agent-defaults.json`；手机只持有当前会话的临时 UI 状态。
 
 ## 8. 网络与生命周期
 
