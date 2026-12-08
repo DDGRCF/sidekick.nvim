@@ -119,11 +119,21 @@ log_format = "text"   # text / json
 default_runtime_mode = ""  # 原生 structured runtime 的默认权限模式（见下）
 [tool_runtime_modes]       # 按 tool 覆盖，键同 tools 白名单
 # pi = "full-access"
+default_thinking_level = ""  # 新会话的默认思考强度（留空 = 用 agent 自己的配置）
+[tool_thinking_levels]       # 按 tool 覆盖
+# claude = "high"
 ```
 
 `default_runtime_mode` / `tool_runtime_modes` 的取值：`approval-required`（默认，等价 `default` / `untrusted` /
 `on-failure` / `plan`）、`auto-accept-edits`、`auto`（等价 `on-request`）、`full-access`（等价 `never` /
 `bypasspermissions` / `dontask`）；连字符与下划线都接受，无法识别的值回退到 tool 自身的本地配置。
+
+`default_thinking_level` / `tool_thinking_levels` 的取值：`off`、`minimal`、`low`、`medium`、`high`、
+`xhigh`、`max`。**留空是推荐配置**：此时桥接层直接用 agent 自己握手报上来的值，也就是各 agent 配置文件里的设定
+（Pi `~/.pi/agent/settings.json` 的 `defaultThinkingLevel`、Codex `~/.codex/config.toml` 的
+`model_reasoning_effort`、Claude `~/.claude/settings.json` 的 `modelSettings.<model>.effortLevel`、ACP 的
+`thought_level`）。只有当 wire 上没报值、但 agent 又声明了可用档位时，才回读这些文件补齐。仅覆盖显式配置项，
+因此同一份配置在桌面端 `pi` / `codex` 里也生效。恢复已有会话（`resume_conversation_id` 非空）不会改写强度。
 
 `workspaces` 校验：`start_session.cwd` 必须先 `filepath.EvalSymlinks`，再 `filepath.Rel(ws, cwd)`
 结果不以 `..` 开头，否则 `ERROR_CODE_FORBIDDEN`。`tools` 不在白名单内一律拒绝。

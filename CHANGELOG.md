@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Features
+- Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
+
 ### Bug Fixes
 - Remote sync (Pi stop responsiveness): settle the streaming turn immediately after a successful RPC `abort` instead of waiting for Pi's delayed `agent_settled`; ignore late drafts and stale `agent_start` events while stop is pending so the phone returns to idle immediately.
 - Remote sync (Stop responsiveness across agents): apply the same immediate settle to Codex `turn/interrupt`, Claude `interrupt`, and ACP `session/cancel`, so every RPC agent exits the streaming state as soon as the stop is acknowledged instead of waiting for a trailing completion event.
