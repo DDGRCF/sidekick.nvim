@@ -29,7 +29,7 @@
 用户在手机上通过 Android App：
 
 1. 查看本地（Neovim + sidekick.nvim 管理的）AI CLI agent 会话列表与历史对话；
-2. 以统一聊天视图实时同步会话输出（Terminal 独立视图已移除，PTY 直通仅作交互式菜单兜底）；
+2. 默认以统一聊天视图实时同步会话输出，同时支持一键切换原生 VT100 Terminal 映射（`STREAM_PTY` 真 PTY 字节流 + `termlib`/`libvterm` 单元格渲染、智能防冲突列宽同步、RPC→tmux 热切与独立工作区 Shell 终端）；
 3. 在手机端输入文本/按键，驱动本地 agent；
 4. 在手机上新建会话、恢复历史会话。
 
