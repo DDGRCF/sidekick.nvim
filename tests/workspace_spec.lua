@@ -185,6 +185,82 @@ describe("cli workspace", function()
     assert.are.same({}, messages)
   end)
 
+  it("scopes restore to the exact current directory and retains other directories", function()
+    local tab = vim.api.nvim_get_current_tabpage()
+    local original_id = vim.t[tab].sidekick_workspace_id
+    local cwd = Session.cwd({})
+    local child_cwd = vim.fs.joinpath(cwd, "nested")
+    local other_cwd = vim.fn.tempname()
+    vim.t[tab].sidekick_workspace_id = "scoped-current"
+    local function agent(key, dir)
+      return {
+        key = key,
+        tool = "codex",
+        cwd = dir,
+        backend = "terminal",
+        instance_id = key,
+      }
+    end
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {
+        agent("current", cwd .. "/"),
+        agent("child", child_cwd),
+        agent("other", other_cwd),
+      },
+      panels = {
+        {
+          tab = { id = "scoped-current", cwd = cwd },
+          order = { "current" },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
+        {
+          tab = { id = "scoped-child", cwd = child_cwd },
+          order = { "child" },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
+        {
+          tab = { id = "scoped-other", cwd = other_cwd },
+          order = { "other" },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
+      },
+    })
+    Session.sessions = function()
+      return {}
+    end
+
+    local result = Workspace.restore({ silent = true })
+    local state = Util.get_state("cli-workspace")
+    local saved_keys = {}
+    for _, saved_agent in ipairs(state.agents) do
+      saved_keys[saved_agent.key] = true
+    end
+    local tab_ids = {}
+    for _, restored_tab in ipairs(vim.api.nvim_list_tabpages()) do
+      local id = vim.t[restored_tab].sidekick_workspace_id
+      if id then
+        tab_ids[id] = true
+      end
+    end
+    vim.t[tab].sidekick_workspace_id = original_id
+
+    assert.are.equal(0, result.restored)
+    assert.are.same({}, result.failed)
+    assert.is_nil(saved_keys.current)
+    assert.is_true(saved_keys.child)
+    assert.is_true(saved_keys.other)
+    assert.is_nil(tab_ids["scoped-child"])
+    assert.is_nil(tab_ids["scoped-other"])
+  end)
+
   it("keeps the cwd of an existing tab when restoring its panel", function()
     local tab = vim.api.nvim_get_current_tabpage()
     local original_cwd = vim.fn.getcwd()

@@ -434,6 +434,8 @@ function M.sessions(opts)
 end
 
 --- Save or restore persistent agent conversations and panel layout.
+--- Restore is scoped to agents whose working directory exactly matches the
+--- current directory; agents from other directories remain saved.
 ---
 --- ```vim
 --- :Sidekick cli workspace save

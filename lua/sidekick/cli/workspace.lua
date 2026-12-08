@@ -623,6 +623,37 @@ local function is_blank_tab(tab)
   return #lines <= 1 and (lines[1] or "") == ""
 end
 
+---@param saved sidekick.cli.WorkspaceState
+---@return sidekick.cli.WorkspaceAgent[]
+---@return sidekick.cli.WorkspacePanel[]
+local function scoped_workspace(saved)
+  local cwd = Session.cwd({})
+  local keys = {}
+  local agents = vim.tbl_filter(function(agent)
+    local matches = Session.cwd({ cwd = agent.cwd }) == cwd
+    if matches then
+      keys[agent.key] = true
+    end
+    return matches
+  end, saved.agents)
+  local panels = vim.tbl_filter(function(panel)
+    if
+      type(panel.tab.cwd) == "string"
+      and panel.tab.cwd ~= ""
+      and Session.cwd({ cwd = panel.tab.cwd }) == cwd
+    then
+      return true
+    end
+    for _, key in ipairs(panel.order) do
+      if keys[key] then
+        return true
+      end
+    end
+    return false
+  end, saved.panels)
+  return agents, panels
+end
+
 ---@param opts? {silent?:boolean}
 ---@return {restored:integer,failed:{agent:sidekick.cli.WorkspaceAgent,error:string}[],modes:table<string,integer>} result
 function M.restore(opts)
@@ -638,10 +669,11 @@ function M.restore(opts)
     end
     return { restored = 0, failed = {}, modes = {} }
   end
-  local saved_count = #(saved.agents or {})
+  local agents, panels = scoped_workspace(saved)
+  local saved_count = #agents
   local cleared_blocks = false
   if not silent then
-    for _, agent in ipairs(saved.agents or {}) do
+    for _, agent in ipairs(agents) do
       if agent.restore_blocked or agent.blocked_count then
         agent.restore_blocked = nil
         agent.blocked_count = nil
@@ -660,7 +692,7 @@ function M.restore(opts)
     local discovered = Session.sessions()
 
     local failed, modes, discarded = {}, {}, {}
-    for _, agent in ipairs(saved.agents or {}) do
+    for _, agent in ipairs(agents) do
       local agent_ok, terminal, err, mode, reason = pcall(restore_agent, agent, discovered, saved.panels)
       if agent_ok and terminal then
         restored[agent.key] = terminal
@@ -684,7 +716,7 @@ function M.restore(opts)
     -- persisted matches what was actually attempted.
     local block_state_changed = cleared_blocks
     local unrecoverable = {}
-    for _, agent in ipairs(saved.agents or {}) do
+    for _, agent in ipairs(agents) do
       if restored[agent.key] then
         -- A successful attach/resume is proof the conflict is gone.
         if agent.restore_blocked or agent.blocked_count then
@@ -733,7 +765,7 @@ function M.restore(opts)
 
     local panel_failures = {}
     local claimed, used = {}, {}
-    for _, p in ipairs(saved.panels or {}) do
+    for _, p in ipairs(panels) do
       local panel_ok, panel_err = pcall(function()
         local tab, created = panel_tab(p, original, claimed)
         if tab and vim.api.nvim_tabpage_is_valid(tab) then

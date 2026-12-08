@@ -789,7 +789,8 @@ notifications are disabled by default because generic status adapters infer comp
 from a quiet-output timeout. Configure individual states with `cli.status.notify`, or
 set it to `false` to disable all agent-status notifications.
 
-Agent workspaces are saved automatically. When no agent is running and a saved workspace exists,
+Agent workspaces are saved automatically. Restore is scoped to agents whose working directory exactly matches
+Neovim's current directory; sessions from other directories remain saved. When no agent is running and a saved workspace exists,
 the normal CLI selector and the empty agent switcher offer actions to start a new agent or resume.
 During restore,
 Sidekick first reattaches a live tmux/zellij session; if the process is gone, it starts
@@ -1106,6 +1107,8 @@ require("sidekick.cli").toggle(opts)
 
 </td></tr>
 <tr><td><code>:Sidekick cli workspace</code> Save or restore persistent agent conversations and panel layout.
+Restore is scoped to agents whose working directory exactly matches the
+current directory; agents from other directories remain saved.
 
 ```vim
 :Sidekick cli workspace save
