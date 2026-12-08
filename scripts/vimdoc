@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Regenerate doc/sidekick.nvim.txt from README.md via panvimdoc.
+#
+# README.md is the source of truth; the vimdoc is derived from it. Run
+# ./scripts/docs first so the generated README sections are current, then
+# run this script. Set PANVIMDOC to an existing panvimdoc checkout to skip
+# the clone.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+PANVIMDOC="${PANVIMDOC:-}"
+if [[ -z "$PANVIMDOC" ]]; then
+  PANVIMDOC="${TMPDIR:-/tmp}/panvimdoc"
+  if [[ ! -x "$PANVIMDOC/panvimdoc.sh" ]]; then
+    git clone --depth 1 https://github.com/kdheepak/panvimdoc "$PANVIMDOC"
+  fi
+fi
+
+if ! command -v pandoc >/dev/null 2>&1; then
+  echo "scripts/vimdoc: pandoc is required" >&2
+  exit 1
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/doc"
+cp README.md "$tmp/"
+
+(
+  cd "$tmp"
+  "$PANVIMDOC/panvimdoc.sh" \
+    --project-name sidekick.nvim \
+    --input-file README.md \
+    --vim-version "NVIM v0.11.2" \
+    --description "sidekick.nvim docs" \
+    --toc true \
+    --dedup-subheadings true \
+    --treesitter true \
+    --demojify true \
+    --no-vim-version true \
+    --no-date true >/dev/null
+)
+
+# panvimdoc collects every image reference into a trailing "Links" section.
+# Badge and banner URLs are noise in `:help`, so drop that section.
+python3 - "$tmp/doc/sidekick.nvim.txt" <<'PY'
+import sys
+
+path = sys.argv[1]
+lines = open(path).read().split("\n")
+try:
+    start = next(i for i, l in enumerate(lines) if l.rstrip().endswith("*sidekick.nvim-links*"))
+except StopIteration:
+    sys.exit(0)
+# Walk back over the TOC line and the `====` rule above the heading.
+while start > 0 and (not lines[start - 1].strip() or lines[start - 1].startswith("=")):
+    start -= 1
+toc = [i for i, l in enumerate(lines) if "|sidekick.nvim-links|" in l]
+for i in reversed(toc):
+    del lines[i]
+    if i < start:
+        start -= 1
+end = next(i for i, l in enumerate(lines) if l.startswith("vim:tw="))
+open(path, "w").write("\n".join(lines[:start] + [""] + lines[end:]))
+PY
+
+cp "$tmp/doc/sidekick.nvim.txt" doc/sidekick.nvim.txt
+echo "Updated doc/sidekick.nvim.txt"

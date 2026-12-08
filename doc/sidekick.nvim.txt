@@ -3,93 +3,129 @@
 ==============================================================================
 Table of Contents                            *sidekick.nvim-table-of-contents*
 
-1. sidekick.nvim                                 |sidekick.nvim-sidekick.nvim|
-  - Features                            |sidekick.nvim-sidekick.nvim-features|
-  - Requirements                    |sidekick.nvim-sidekick.nvim-requirements|
-  - Quick Start                      |sidekick.nvim-sidekick.nvim-quick-start|
-  - Installation                    |sidekick.nvim-sidekick.nvim-installation|
-  - Configuration                  |sidekick.nvim-sidekick.nvim-configuration|
-  - Next Edit Suggestions (NES)|sidekick.nvim-sidekick.nvim-next-edit-suggestions-(nes)|
-  - AI CLI Integration        |sidekick.nvim-sidekick.nvim-ai-cli-integration|
-  - Commands                            |sidekick.nvim-sidekick.nvim-commands|
-  - Statusline Integration|sidekick.nvim-sidekick.nvim-statusline-integration|
-  - FAQ                                      |sidekick.nvim-sidekick.nvim-faq|
+1. Oh My Sidekick                               |sidekick.nvim-oh-my-sidekick|
+  - Why Oh My Sidekick?     |sidekick.nvim-oh-my-sidekick-why-oh-my-sidekick?|
+  - Visual Tour & Architecture|sidekick.nvim-oh-my-sidekick-visual-tour-&-architecture|
+  - Features                           |sidekick.nvim-oh-my-sidekick-features|
+  - Requirements                   |sidekick.nvim-oh-my-sidekick-requirements|
+  - Quick Start                     |sidekick.nvim-oh-my-sidekick-quick-start|
+  - Installation                   |sidekick.nvim-oh-my-sidekick-installation|
+  - Configuration                 |sidekick.nvim-oh-my-sidekick-configuration|
+  - Next Edit Suggestions (NES)|sidekick.nvim-oh-my-sidekick-next-edit-suggestions-(nes)|
+  - AI CLI Integration       |sidekick.nvim-oh-my-sidekick-ai-cli-integration|
+  - Commands                           |sidekick.nvim-oh-my-sidekick-commands|
+  - Statusline Integration|sidekick.nvim-oh-my-sidekick-statusline-integration|
+  - FAQ                                     |sidekick.nvim-oh-my-sidekick-faq|
 
 ==============================================================================
-1. sidekick.nvim                                 *sidekick.nvim-sidekick.nvim*
-
-**sidekick.nvim** is your Neovim AI sidekick that integrates Copilot LSP’s
-"Next Edit Suggestions" with a built-in terminal for any AI CLI. Review and
-apply diffs, chat with AI assistants, and streamline your coding, without
-leaving your editor.
+1. Oh My Sidekick                               *sidekick.nvim-oh-my-sidekick*
 
 
+  **Next-Gen Autonomous AI Workbench for Neovim** Copilot LSP Next Edit
+  Suggestions (NES) + Multi-Agent CLI Command Center + Android App Link.
+**Trailer:** `promo/trailer/dist/oh-my-sidekick.html`
+<promo/trailer/dist/oh-my-sidekick.html> (offline, single file) ·
+`promo/trailer/dist/oh-my-sidekick.mp4` <promo/trailer/dist/oh-my-sidekick.mp4>
+
+<https://neovim.io> <https://github.com/github/copilot-language-server-release>
+<https://github.com/tmux/tmux>
+
+------------------------------------------------------------------------------
+
+WHY OH MY SIDEKICK?         *sidekick.nvim-oh-my-sidekick-why-oh-my-sidekick?*
+
+Most AI plugins in Neovim either offer single inline ghost-text completions
+**or** open an isolated chat split.
+
+**Oh My Sidekick bridges both worlds into a unified AI execution layer**: 1.
+**Keystroke-level Intelligence**: Real-time **Copilot Next Edit Suggestions
+(NES)** with rich word- & char-level diffs, AST-aware hunks, and floating
+side-by-side interactive reviews. 2. **Multi-Agent CLI Workbench**: Run
+**Claude Code, OpenAI Codex, Antigravity, Pi, Grok, Copilot CLI, OpenCode, and
+Cursor** simultaneously in tabbed Neovim terminal panes with mouse support,
+zoom toggle (`<a-z>`), unread badges, and auto file reloading. 3. **Cross-Agent
+Fork & Reference**: Fork a running conversation across different AI models
+(`<A-f>`) or pipe output from one agent directly into another (`<A-a>`). 4.
+**Resilient Session Multiplexing**: Native `tmux` and `zellij` session
+persistence so your heavy background agents never drop connection when Neovim
+exits.
+
+------------------------------------------------------------------------------
+
+VISUAL TOUR & ARCHITECTURE *sidekick.nvim-oh-my-sidekick-visual-tour-&-architecture*
 
 
-FEATURES                                *sidekick.nvim-sidekick.nvim-features*
+1. COPILOT NEXT EDIT SUGGESTIONS (NES) INTERACTIVE REVIEW ~
 
-- **Next Edit Suggestions (NES) powered by Copilot LSP**
-    - **Automatic Suggestions**: Fetches suggestions automatically when you pause typing or move the cursor.
-    - **Rich Diffs**: Visualizes changes with inline and block-level diffs, featuring Treesitter-based syntax highlighting with granular diffing down to the word or character level.
-    - **Hunk-by-Hunk Navigation**: Jump through edits to review them one by one before applying.
-    - **Statusline Integration**: Shows Copilot LSP’s status, request progress, and preview text in your statusline.
-- **Integrated AI CLI Terminal**
-    - **Direct Access to AI CLIs**: Interact with your favorite AI command-line tools without leaving Neovim.
-    - **Pre-configured for Popular Tools**: Out-of-the-box support for Claude, Gemini, Grok Build, Codex, Copilot CLI, and more.
-    - **Context-Aware Prompts**: Automatically include file content, cursor position, and diagnostics in your prompts.
-    - **Prompt Library**: A library of pre-defined prompts for common tasks like explaining code, fixing issues, or writing tests.
-    - **Session Persistence**: Keep your CLI sessions alive with `tmux` and `zellij` integration.
-    - **Automatic File Watching**: Automatically reloads files in Neovim when they are modified by AI tools.
-- **Extensible and Customizable**
-    - **Flexible Configuration**: Fine-tune every aspect of the plugin to your liking.
-    - **Plugin-Friendly API**: A rich API for integrating with other plugins and building custom workflows.
-    - **Customizable UI**: Change the appearance of diffs, signs, and more.
+Automatic multi-line diff suggestions triggered as you type. Accept
+line-by-line, hunk-by-hunk, or review in a floating side-by-side split.
+
+Side-by-side review inside a real Neovim session, with both halves of the diff
+highlighted per hunk:
 
 
-REQUIREMENTS                        *sidekick.nvim-sidekick.nvim-requirements*
+2. MULTI-AGENT CLI WORKBENCH (TABBED CONTAINER & CONTEXT INJECTION) ~
 
-- **Neovim** `>= 0.11.2` or newer
-- The official copilot-language-server <https://github.com/github/copilot-language-server-release> LSP server,
-    enabled with `vim.lsp.enable`. Can be installed in multiple ways:
-    1. install using `npm` or your OS’s package manager
-    2. install with mason-lspconfig.nvim <https://github.com/mason-org/mason-lspconfig.nvim>
-    3. copilot.lua <https://github.com/zbirenbaum/copilot.lua> and copilot.vim <https://github.com/github/copilot.vim>
-    both bundle the LSP Server in their plugin.
-- A working `lsp/copilot.lua` configuration.
-    - **TIP:** Included in nvim-lspconfig <https://github.com/neovim/nvim-lspconfig>
-- snacks.nvim <https://github.com/folke/snacks.nvim> for better prompt/tool selection **(optional)**
-- nvim-treesitter-textobjects <https://github.com/nvim-treesitter/nvim-treesitter-textobjects> **(main branch)** for `{function}` and `{class}` context variables **(optional)**
-- AI cli tools, such as Codex, Claude, Copilot, Gemini, … **(optional)**
-    see the |sidekick.nvim-ai-cli-integration| section for details.
-- lsof <https://man7.org/linux/man-pages/man8/lsof.8.html> and ps <https://man7.org/linux/man-pages/man1/ps.1.html> are used
-    on Unix-like systems to detect running AI CLI tool sessions. **(optional, but recommended)**
+Full-featured terminal harness running your favorite agent CLIs side-by-side
+with your buffer, featuring one-key context capture (`{selection}`,
+`{diagnostics}`, `{treesitter_scope}`).
 
 
-QUICK START                          *sidekick.nvim-sidekick.nvim-quick-start*
+3. UNIFIED DEVELOPER WORKFLOW LOOP ~
 
-1. **Install** the plugin with your package manager (see below)
-2. **Configure Copilot LSP** - must be enabled with `vim.lsp.enable`
-3. **Check health**: `:checkhealth sidekick`
-4. **Sign in to Copilot**: `:LspCopilotSignIn`
-5. **Try it out**:- Type some code and pause - watch for Next Edit Suggestions appearing
-- Press `<Tab>` to navigate through or apply suggestions
-- Use `<leader>aa` to open AI CLI tools
+From keystroke suggestion to autonomous task execution and session restore.
+
+------------------------------------------------------------------------------
+
+FEATURES                               *sidekick.nvim-oh-my-sidekick-features*
+
+- **Copilot Next Edit Suggestions (NES)**
+    - **Real-Time Diff Suggestions**: Fetches suggestions automatically when you pause typing (debounced).
+    - **Granular Syntax Diffs**: Treesitter-based diffing down to the character and word level.
+    - **Interactive Side-by-Side Review**: Floating dual-pane review window (`:Sidekick nes review`) with hunk jumping (`]c`/`[c`), accept hunk (`a`), reject hunk (`r`), and accept all (`A`).
+    - **Statusline & Extmark Integration**: Native statusline component and inline virtual text indicators.
+- **Multi-Agent CLI Command Center**
+    - **Tabbed Agent Workspace**: Multi-tab terminal container with custom winbar icons, status indicators (`idle ○`, `working ●`, `waiting ◐`, `done ✓`, `error !`), and unread markers.
+    - **Rich Agent Picker**: Fast fuzzy picker (`<a-s>` / `<c-g>` in terminal mode) with filter tabs (`All`, `Open`, `Working`, `Done`, `Errors`, `Pinned`) and terminal preview tails.
+    - **Cross-Agent Fork & Reference**: Fork conversations between different AI tools (`<A-f>`) or reference another agent’s session output (`<A-a>`).
+    - **Terminal Zoom & Resize**: One-key full-height zoom toggle (`<a-z>`) and interactive size adjustment.
+    - **Context-Aware Prompt Injection**: Pass `{selection}`, `{file}`, `{diagnostics}`, `{treesitter_scope}`, and git diffs with `<C-p>`.
+    - **Live Buffer Auto-Reloading**: Automatically detects when background AI tools modify your files and refreshes the buffers safely.
+    - **Workspace State Persistence**: Remembers active agent tabs and restores sessions automatically or on-demand.
+    - **Tmux & Zellij Multiplexing**: Keeps background tasks executing even across editor restarts.
+
+------------------------------------------------------------------------------
+
+REQUIREMENTS                       *sidekick.nvim-oh-my-sidekick-requirements*
+
+- **Neovim** `>= 0.11.2`
+- The official copilot-language-server <https://github.com/github/copilot-language-server-release> enabled with `vim.lsp.enable`
+    - Bundled by copilot.lua <https://github.com/zbirenbaum/copilot.lua>, copilot.vim <https://github.com/github/copilot.vim>, or standalone via `npm` / `mason.nvim`.
+- **Optional Enhancements**:
+    - snacks.nvim <https://github.com/folke/snacks.nvim> (Recommended for agent picker and prompt search)
+    - nvim-treesitter-textobjects <https://github.com/nvim-treesitter/nvim-treesitter-textobjects> (for `{function}` and `{class}` context capture)
+    - Any supported AI CLI tools: `claude`, `codex`, `antigravity`, `pi`, `copilot`, `grok`, etc.
+        see the AI CLI Integration section for details.
+    - `tmux` or `zellij` for persistent session management
+
+------------------------------------------------------------------------------
+
+QUICK START                         *sidekick.nvim-oh-my-sidekick-quick-start*
+
+1. Install via your package manager.
+2. Enable Copilot LSP (`vim.lsp.enable("copilot")`).
+3. Run `:checkhealth sidekick` to verify dependencies.
+4. Press `<leader>aa` to open your agent workbench, or type code and press `<Tab>` to apply Copilot edit suggestions.
 
 
+INSTALLATION                       *sidekick.nvim-oh-my-sidekick-installation*
 
-
-  [!NOTE] **New to Next Edit Suggestions?** Unlike inline completions, NES
-  suggests entire refactorings or multi-line changes anywhere in your file -
-  think of it as Copilot’s "big picture" suggestions.
-
-INSTALLATION                        *sidekick.nvim-sidekick.nvim-installation*
-
-Install with your favorite manager. With lazy.nvim
+Install with your favorite package manager. With lazy.nvim
 <https://github.com/folke/lazy.nvim>:
 
 >lua
     {
-      "folke/sidekick.nvim",
+      "DDGRCF/sidekick.nvim",
       opts = {
         -- add any options here
         cli = {
@@ -177,7 +213,7 @@ Integrate <Tab> in insert mode with blink.cmp ~
       ---@module 'blink.cmp'
       ---@type blink.cmp.Config
       opts = {
-    
+
         keymap = {
           ["<Tab>"] = {
             "snippet_forward",
@@ -198,7 +234,7 @@ Custom <Tab> integration for insert mode ~
 
 >lua
     {
-      "folke/sidekick.nvim",
+      "DDGRCF/sidekick.nvim",
       opts = {
         -- add any options here
       },
@@ -210,14 +246,14 @@ Custom <Tab> integration for insert mode ~
             if require("sidekick").nes_jump_or_apply() then
               return -- jumped or applied
             end
-    
+
             -- if you are using Neovim's native inline completions
             if vim.lsp.inline_completion.get() then
               return
             end
-    
+
             -- any other things (like snippets) you want to do on <tab> go here.
-    
+
             -- fall back to normal tab
             return "<tab>"
           end,
@@ -232,7 +268,7 @@ Custom <Tab> integration for insert mode ~
 After installation sign in with `:LspCopilotSignIn` if prompted.
 
 
-CONFIGURATION                      *sidekick.nvim-sidekick.nvim-configuration*
+CONFIGURATION                     *sidekick.nvim-oh-my-sidekick-configuration*
 
 The module ships with safe defaults and exposes everything through
 `require("sidekick").setup({ ... })`.
@@ -247,7 +283,7 @@ Default settings ~
         enabled = function(buf)
           return vim.g.sidekick_nes ~= false and vim.b.sidekick_nes ~= false
         end,
-        debounce = 100,
+        debounce = 300,
         trigger = {
           -- events that trigger sidekick next edit suggestions
           events = { "ModeChanged i:n", "TextChanged", "User SidekickNesDone" },
@@ -264,12 +300,59 @@ Default settings ~
           inline = "words",
           show = "always",
         },
+        review = {
+          -- show a compact progress summary for active suggestions
+          ---@type boolean|{icon?:boolean, current?:boolean, details?:boolean}
+          summary = true,
+          -- floating side-by-side preview used by `:Sidekick nes review`
+          preview = {
+            width = 0.9,
+            height = 0.8,
+            border = "rounded",
+            winblend = 0,
+          },
+        },
         signs = true, -- show signs for next edit suggestions
         jumplist = true, -- add an entry to the jumplist
       },
       -- Work with AI cli tools directly from within Neovim
       cli = {
         watch = true, -- notify Neovim of file changes done by AI CLI tools
+        status = {
+          -- With no tool-specific status adapter, output becoming quiet after this
+          -- delay marks a working agent as done.
+          quiet_ms = 2000,
+          -- Install Sidekick bridge hooks into supported agent CLI configuration files.
+          -- Set to false to manage hooks manually.
+          native_hooks = true,
+          -- Notify when a background agent enters one of these states.
+          -- Set to `false` to disable all agent status notifications.
+          notify = {
+            waiting = true,
+            error = true,
+            -- Generic adapters infer `done` from `quiet_ms`, so this stays quiet
+            -- by default to avoid noisy or premature completion notifications.
+            done = false,
+          }, ---@type false|sidekick.cli.StatusNotify
+        },
+        workspace = {
+          enabled = true,
+          autosave = true,
+          -- Restore saved agents automatically on startup.
+          autorestore = false,
+          restore_tabpages = true,
+          resume_timeout_ms = 15000,
+        },
+        agent_picker = {
+          -- `auto` uses Snacks when available and falls back to `vim.ui.select`.
+          provider = "auto", ---@type "auto"|"snacks"|"native"
+          -- Maximum terminal-output tail shown in the agent preview.
+          preview_lines = 500,
+          -- Maximum bytes retained by terminal and multiplexer previews.
+          preview_bytes = 64 * 1024,
+          -- Keep pinned agents when running the completed-agent cleanup action.
+          preserve_pinned = true,
+        },
         ---@class sidekick.win.Opts
         win = {
           --- This is run when a new terminal is created, before starting it.
@@ -284,6 +367,7 @@ Default settings ~
           float = {
             width = 0.9,
             height = 0.9,
+            border = "rounded",
           },
           -- Options used when layout is "left"|"bottom"|"top"|"right"
           ---@type vim.api.keyset.win_config
@@ -291,17 +375,90 @@ Default settings ~
             width = 80, -- set to 0 for default split width
             height = 20, -- set to 0 for default split height
           },
+          --- Agent tabs shown in the shared Sidekick container. The renderer is
+          --- standalone, but links to bufferline.nvim highlights when available.
+          tabs = {
+            enabled = true,
+            max_name_length = 28,
+            show_close = true,
+            show_status = true, -- show the agent activity icon
+            show_attention = true, -- show an unread output marker
+            show_cwd = false, -- include the agent working directory in the title
+            ---@type "thin"|"thick"|"slant"|"slope"|"padded_slant"|"padded_slope"|{left:string,right:string}
+            separator_style = "thin",
+            --- Set per-tool brand icons here. They are used throughout the CLI UI.
+            --- Unconfigured tools use their name in tabs and omit the icon in pickers.
+            --- Do not include surrounding whitespace; renderers add their own spacing.
+            icons = {
+              antigravity = "󱚣",
+              claude = "󰚩",
+              codex = "󱠡",
+              copilot = "",
+              crush = "󰛡",
+              cursor = "󰅴",
+              devin = "◆",
+              grok = "󱚥",
+              omp = "󰠭",
+              opencode = "󰄛",
+              pi = "󰠭",
+            }, ---@type table<string, string>
+            status = { ---@type table<sidekick.cli.ActivityStatus, string>
+              idle = "○",
+              starting = "◌",
+              -- Second frame of the `starting` blink. `◌` and `◍` are the same glyph
+              -- at different fill levels, so the pair reads as work filling in.
+              starting_dim = "◍",
+              working = "●",
+              waiting = "◐",
+              done = "✓",
+              error = "!",
+              -- Live in the multiplexer but not attached to this editor; `<CR>`
+              -- from the agent picker reattaches it.
+              detached = "⏸",
+            },
+          },
           --- CLI Tool Keymaps (default mode is `t`)
           ---@type table<string, sidekick.cli.Keymap|false>
           keys = {
-            buffers       = { "<c-b>", "buffers"   , mode = "nt", desc = "open buffer picker" },
-            files         = { "<c-f>", "files"     , mode = "nt", desc = "open file picker" },
-            hide_n        = { "q"    , "hide"      , mode = "n" , desc = "hide the terminal window" },
-            hide_ctrl_q   = { "<c-q>", "hide"      , mode = "n" , desc = "hide the terminal window" },
-            hide_ctrl_dot = { "<c-.>", "hide"      , mode = "nt", desc = "hide the terminal window" },
-            hide_ctrl_z   = { "<c-z>", "blur"      , mode = "nt", desc = "go back to the previous window without hiding the terminal" },
+            buffers       = { "<c-b>", "buffers"   , mode = "t" , desc = "open buffer picker" },
+            files         = { "<c-f>", "files"     , mode = "t" , desc = "open file picker" },
+            hide_n        = { "q"    , "hide"      , mode = "n" , desc = "hide the agent container" },
+            hide_ctrl_q   = { "<c-q>", "hide"      , mode = "n" , desc = "hide the agent container" },
+            hide_ctrl_dot = { "<c-.>", "hide"      , mode = "nt", desc = "hide the agent container" },
+            hide_ctrl_z   = { "<c-z>", "blur"      , mode = "nt", desc = "go back to the previous window without hiding the agent container" },
             prompt        = { "<c-p>", "prompt"    , mode = "t" , desc = "insert prompt or context" },
+            agent_ref_t    = { "<a-a>", "reference" , mode = "t" , desc = "reference another running agent" },
+            agent_fork_t  = { "<a-f>", "fork"       , mode = "t" , desc = "fork the current agent conversation" },
             stopinsert    = { "<c-q>", "stopinsert", mode = "t" , desc = "enter normal mode" },
+            normal_cr     = { "<cr>" , "insert_cr" , mode = "n" , desc = "send <cr> to the terminal and enter terminal mode" },
+            agent_prev    = { "<s-h>"       , "prev"            , mode = "n", desc = "previous agent" },
+            agent_prev_b  = { "[b"          , "prev"            , mode = "n", desc = "previous agent" },
+            agent_next    = { "<s-l>"       , "next"            , mode = "n", desc = "next agent" },
+            agent_next_b  = { "]b"          , "next"            , mode = "n", desc = "next agent" },
+            agent_move_l  = { "[B"          , "move_prev"       , mode = "n", desc = "move agent tab left" },
+            agent_move_r  = { "]B"          , "move_next"       , mode = "n", desc = "move agent tab right" },
+            agent_pick_t  = { "<a-s>"       , "pick"            , mode = "t", desc = "pick an agent" },
+            agent_pick_c  = { "<c-g>"       , "pick"            , mode = "t", desc = "pick an agent" },
+            agent_ref     = { "<leader>ba"  , "reference"       , mode = "n", desc = "reference another running agent" },
+            agent_fork    = { "<leader>bf"  , "fork"            , mode = "n", desc = "fork the current agent conversation" },
+            scroll_up     = { "<a-u>"       , "scroll_up"       , mode = "nt", desc = "scroll agent output up" },
+            scroll_down   = { "<a-d>"       , "scroll_down"     , mode = "nt", desc = "scroll agent output down" },
+            agent_back    = { "<leader>bb"  , "previous"        , mode = "n", desc = "previously active agent" },
+            agent_back_bt = { "<leader>`"   , "previous"        , mode = "n", desc = "previously active agent" },
+            agent_pin     = { "<leader>bp"  , "pin"             , mode = "n", desc = "pin agent" },
+            agent_close   = { "<leader>bd"  , "close_current"   , mode = "n", desc = "close agent" },
+            agent_others  = { "<leader>bo"  , "close_others"    , mode = "n", desc = "close other agents" },
+            agent_left    = { "<leader>bl"  , "close_left"      , mode = "n", desc = "close agents to the left" },
+            agent_right   = { "<leader>br"  , "close_right"     , mode = "n", desc = "close agents to the right" },
+            agent_unused  = { "<leader>bP"  , "close_unpinned"  , mode = "n", desc = "close unpinned agents" },
+            agent_hidden  = { "<leader>bi"  , "close_invisible" , mode = "n", desc = "close agents not in this native tab" },
+            agent_delete  = { "<leader>bD"  , "close_panel"     , mode = "n", desc = "close agent and container" },
+            panel_narrow  = { "<m-left>"    , "panel_narrow"    , mode = "n", desc = "make agent container narrower" },
+            panel_widen   = { "<m-right>"   , "panel_widen"     , mode = "n", desc = "make agent container wider" },
+            panel_shorter = { "<m-down>"    , "panel_shorter"   , mode = "n", desc = "make agent container shorter" },
+            panel_taller  = { "<m-up>"      , "panel_taller"    , mode = "n", desc = "make agent container taller" },
+            panel_zoom    = { "<a-z>"       , "panel_zoom"      , mode = "n", desc = "toggle agent container zoom" },
+            panel_zoom_t  = { "<a-z>"       , "panel_zoom"      , mode = "t", desc = "toggle agent container zoom" },
             -- Navigate windows in terminal mode. Only active when:
             -- * layout is not "float"
             -- * there is another window in the direction
@@ -330,21 +487,55 @@ Default settings ~
             vertical = true, -- vertical or horizontal split
             size = 0.5, -- size of the split (0-1 for percentage)
           },
+          -- max lines to capture when dumping a multiplexer pane for scrollback support
+          -- more lines means slower loading of the scrollback
+          dump = 2000,
+        },
+        --- Scrollback settings for direct terminal sessions.
+        --- Normal mode uses the live colored terminal buffer by default, so agent output
+        --- remains visible. Enable snapshots only when stable historical text is more
+        --- important than live output and terminal colors.
+        ---@class sidekick.cli.ScrollbackOpts
+        ---@field enabled? boolean Opt in to stable plain-text snapshots for direct terminal sessions
+        ---@field dump? integer Max lines to capture when snapshotting terminal scrollback (default 2000)
+        ---@field limit? integer Scrollback lines to retain in the live terminal buffer (1-100000, default 5000)
+        scrollback = {
+          enabled = false,
+          dump = 2000,
+          limit = 5000,
+        },
+        --- Limits for content returned only when an agent follows a running-agent reference.
+        --- The reference sent to the target contains no conversation content.
+        ---@class sidekick.cli.AgentReference
+        ---@field max_lines integer Maximum terminal lines returned by an on-demand query
+        ---@field max_bytes integer Maximum terminal bytes returned by an on-demand query
+        ---@field context_lines integer Maximum recent output lines embedded on a handover with context
+        ---@field max_messages integer Maximum recent provider messages requested by an on-demand query
+        ---@field timeout_ms integer Maximum time spent querying a provider
+        agent_reference = {
+          max_lines = 2000,
+          max_bytes = 256 * 1024,
+          -- max recent output lines embedded into the reference file when a handover
+          -- includes context (0 disables the interactive context choice)
+          context_lines = 100,
+          max_messages = 100,
+          timeout_ms = 2000,
         },
         --- Actual cli tool config is loaded from the runtime path `sk/cli/{tool}.lua` and merged with the config below.
-        --- For default configs, see https://github.com/folke/sidekick.nvim/tree/main/sk/cli
+        --- For default configs, see https://github.com/DDGRCF/sidekick.nvim/tree/main/sk/cli
         ---@type table<string, sidekick.cli.Config|{}>
         tools = {
-          claude   = {},
-          codex    = {},
-          copilot  = {},
-          crush    = {},
-          cursor   = {},
-          gemini   = {},
-          grok     = {},
-          opencode = {},
-          pi       = {},
-          qwen     = {},
+          antigravity = {},
+          claude      = {},
+          codex       = {},
+          copilot     = {},
+          crush       = {},
+          cursor      = {},
+          devin       = {},
+          grok        = {},
+          omp         = {},
+          opencode    = {},
+          pi          = {},
         },
         --- Add custom context. See `lua/sidekick/context/init.lua`
         ---@type table<string, sidekick.context.Fn>
@@ -363,12 +554,15 @@ Default settings ~
           -- simple context prompts
           buffers         = "{buffers}",
           file            = "{file}",
+          git_diff        = "{git_diff}",
+          git_status      = "{git_status}",
           line            = "{line}",
           position        = "{position}",
           quickfix        = "{quickfix}",
           selection       = "{selection}",
           ["function"]    = "{function}",
           class           = "{class}",
+          treesitter_scope = "{treesitter_scope}",
         },
         -- preferred picker for selecting files
         ---@alias sidekick.picker "snacks"|"telescope"|"fzf-lua"
@@ -394,6 +588,10 @@ Default settings ~
           external_started  = "󰖪 ",
           terminal_attached = " ",
           terminal_started  = " ",
+          unread            = "• ",
+          fork              = "↗ ",
+          pin               = "󰐃 ",
+          close             = " ",
         },
       },
       debug = false, -- enable debug logging
@@ -401,12 +599,17 @@ Default settings ~
 <
 
 
-NEXT EDIT SUGGESTIONS (NES)*sidekick.nvim-sidekick.nvim-next-edit-suggestions-(nes)*
+NEXT EDIT SUGGESTIONS (NES) *sidekick.nvim-oh-my-sidekick-next-edit-suggestions-(nes)*
 
 Copilot NES requests run automatically when you leave insert mode, modify text
 in normal mode, or after applying an edit.
 
-CmdLua:Sidekick nes apply Apply active text edits>lua
+CmdLua:Sidekick nes accept Accept the edit hunk under the cursor.>lua
+    ---@return boolean accepted
+    require("sidekick.nes").accept()
+<
+
+:Sidekick nes apply Apply active text edits>lua
     ---@return boolean applied
     require("sidekick.nes").apply()
 <
@@ -416,7 +619,7 @@ CmdLua:Sidekick nes apply Apply active text edits>lua
 <
 
 :Sidekick nes disable>lua
-    
+
     require("sidekick.nes").disable()
 <
 
@@ -434,33 +637,171 @@ Check if any edits are active in the current buffer>lua
     require("sidekick.nes").jump()
 <
 
+:Sidekick nes next Jump to the next active edit hunk, wrapping at the end.>lua
+    ---@return boolean jumped
+    require("sidekick.nes").next()
+<
+
+:Sidekick nes prev Jump to the previous active edit hunk, wrapping at the beginning.>lua
+    ---@return boolean jumped
+    require("sidekick.nes").prev()
+<
+
+:Sidekick nes preview Open the active edits in a side-by-side floating diff.>lua
+    ---@return boolean opened
+    require("sidekick.nes").preview()
+<
+
+:Sidekick nes reject Reject the edit hunk under the cursor.>lua
+    ---@return boolean rejected
+    require("sidekick.nes").reject()
+<
+
+:Sidekick nes review Toggle the side-by-side review preview, falling back to a compact summary.>lua
+    ---@return boolean shown
+    require("sidekick.nes").review()
+<
+
+>lua
+    ---@param buf? integer
+    ---@return sidekick.NesReviewItem[]
+    require("sidekick.nes").review_items(buf)
+<
+
+>lua
+    ---@param buf? integer
+    ---@return {edits:integer,hunks:integer,current:integer?}
+    require("sidekick.nes").summary(buf)
+<
+
 :Sidekick nes toggle>lua
-    
+
     require("sidekick.nes").toggle()
 <
 
 :Sidekick nes update Request new edits from the LSP server (if any)>lua
-    require("sidekick.nes").update()
+    ---@param ev? vim.api.keyset.create_autocmd.callback_args
+    require("sidekick.nes").update(ev)
 <
 
 
-AI CLI INTEGRATION            *sidekick.nvim-sidekick.nvim-ai-cli-integration*
+AI CLI INTEGRATION           *sidekick.nvim-oh-my-sidekick-ai-cli-integration*
 
-Sidekick ships with a lightweight terminal wrapper so you can talk to local AI
-CLI tools without leaving Neovim. Each tool runs in its own scratch terminal
-window and shares helper prompts that bundle buffer context, the current cursor
-position, and diagnostics when requested.
+Sidekick runs every AI agent in an independent session and terminal buffer,
+including multiple agents of the same type. A native Neovim tabpage gets one
+shared, movable agent container; the tabs inside it switch buffers without
+opening more windows. Tabs show tool names by default, with optional per-tool
+icons and configurable separators. When the container is narrow, inactive tabs
+are hidden around the active tab and the hidden counts are shown. The active
+agent receives prompts first, so normal send/prompt actions do not ask for a
+target again.
 
-CmdLua:Sidekick cli close>lua
+Use `:Sidekick cli new [tool]` to start another agent and `:Sidekick cli
+switch` (or `<a-s>`) for fuzzy tab selection. Add `filter=attention` to jump
+directly to agents that are unread, waiting for input, or failed; command-line
+completion lists every available filter. Tab status is `○` idle, `◌`
+starting, `●` working, `◐` waiting, `✓` done, and `!` error. Background
+output gets an unread marker until the agent is viewed. The container can move
+between left, right, top, bottom, and float layouts and can be resized at
+runtime.
+
+Sidekick notifies when a background agent starts waiting or exits with an
+error. Done notifications are disabled by default because generic status
+adapters infer completion from a quiet-output timeout. Configure individual
+states with `cli.status.notify`, or set it to `false` to disable all
+agent-status notifications.
+
+Agent workspaces are saved automatically. When no agent is running and a saved
+workspace exists, the normal CLI selector and the empty agent switcher offer
+actions to start a new agent or resume. During restore, Sidekick first
+reattaches a live tmux/zellij session; if the process is gone, it starts the
+tool’s native resume command in a new terminal. Set
+`cli.workspace.autorestore = true` to restore automatically on startup. A
+failed or unsupported resume is reported and never replaced with a
+metadata-only tab. Use `:Sidekick cli workspace save|restore|status|clear` to
+manage the snapshot explicitly. Exact provider conversation IDs can be supplied
+by a tool’s `resume` adapter. Antigravity, Claude, Codex, Cursor, Crush, Grok
+Build, and OpenCode include exact discovery adapters; Copilot and Pi receive a
+Sidekick-managed UUID at launch, while Oh My Pi reports its provider-generated
+session ID through a bundled extension. Multiple agents of the same type can
+therefore be restored without relying on a provider’s “latest
+conversation” shortcut. Oh My Pi also uses its native `--fork <id>` command
+for Sidekick forks, with a separate tracking file for the child conversation;
+`--continue`, exact resume, and in-TUI session switches remain trackable as
+well. Crush resumes with its exact session UUID when the running process
+exposes it or its data directory contains one session; ambiguous databases are
+left unavailable instead of guessing. Its current CLI does not expose a native
+conversation-fork API, so Sidekick keeps fork unavailable instead of cloning or
+reusing the parent session. If no stable ID is available, Sidekick reports that
+agent as failed instead of substituting a latest session or interactive
+browser.
+
+The agent switcher uses Snacks automatically when available. Its live preview
+follows local terminal output without polling and periodically refreshes
+multiplexer output. The preview header shows status, context usage when the
+provider exposes it, directory, backend, and fork availability. Search indexes
+`@tool`, `#status`, `%project`, worktree branch, and known changed files when
+that metadata is available.
+
+Press `<A-t>` to cycle through All, Open, Working, Done, Errors, New (unread
+output), Attention (unread, waiting, or error), and Pinned views. Picker
+actions include open (`<CR>`), fork (`<C-f>`), pin (`<C-p>`), rename (`<C-r>`),
+close (`<C-x>`), mark read (`<C-a>`), and clean completed agents (`<C-d>`);
+`<Esc>` closes or cancels a rename. If Snacks is unavailable or
+`cli.agent_picker.provider = "native"`, Sidekick falls back to a filtered
+two-step `vim.ui.select` agent/action menu and shows the active filter in its
+prompt.
+
+CmdLua:Sidekick cli attach Attach to a live background session by session id, or open
+the picker.
+
+A session running in the multiplexer but not attached to this editor shows up
+with a "detached" marker; `:Sidekick cli attach <sid>` (or `<CR>` on it in the
+picker) reattaches the nvim client to the existing process.
+
+>vim
+    :Sidekick cli attach            " open the agent picker
+    :Sidekick cli attach <sid>      " attach that exact session
+<
+
+>lua
+    ---@param opts? {id?:string, cwd?:string}
+    require("sidekick.cli").attach(opts)
+<
+
+:Sidekick cli close>lua
     ---@param opts? sidekick.cli.Hide
     ---@overload fun(name: string)
     require("sidekick.cli").close(opts)
 <
 
-:Sidekick cli focus Toggle focus of the terminal window if it is already open>lua
+:Sidekick cli detach Detach a session from this editor without stopping the
+agent.
+
+For a mux-backed session this drops the nvim client and the agent keeps running
+in the background (reattach with `:Sidekick cli attach`). For a plain terminal
+session there is no background process to keep, so this behaves like `close`
+and the agent stops.
+
+>vim
+    :Sidekick cli detach            " detach the active agent
+    :Sidekick cli detach <sid>      " detach that session
+<
+
+>lua
+    ---@param opts? {id?:string, cwd?:string}
+    require("sidekick.cli").detach(opts)
+<
+
+:Sidekick cli focus Toggle focus of the active agent container if it is already open.>lua
     ---@param opts? sidekick.cli.Show
     ---@overload fun(name: string)
     require("sidekick.cli").focus(opts)
+<
+
+:Sidekick cli fork Fork the active agent’s native conversation into a new independent agent.>lua
+    ---@param opts? sidekick.cli.ForkOpts
+    require("sidekick.cli").fork(opts)
 <
 
 :Sidekick cli hide>lua
@@ -469,10 +810,57 @@ CmdLua:Sidekick cli close>lua
     require("sidekick.cli").hide(opts)
 <
 
+:Sidekick cli kill Kill a session’s agent process for good, attached or not.
+
+Killing a live background session is destructive: confirm before the
+multiplexer session is destroyed. `:Sidekick cli kill` without an id refuses to
+run rather than guessing which agent you meant.
+
+>vim
+    :Sidekick cli kill <sid>        " confirm, then kill
+<
+
+>lua
+    ---@param opts? {id?:string, force?:boolean}
+    require("sidekick.cli").kill(opts)
+<
+
+:Sidekick cli move Move the shared agent container.>lua
+    ---@param opts? "left"|"right"|"top"|"bottom"|"float"|{layout?:"left"|"right"|"top"|"bottom"|"float"}
+    require("sidekick.cli").move(opts)
+<
+
+:Sidekick cli new Start a new independent agent, even when the same tool is already running.>lua
+    ---@param opts? {name?:string,focus?:boolean,cwd?:string}
+    require("sidekick.cli").new(opts)
+<
+
+:Sidekick cli next Select the next agent tab.>lua
+    require("sidekick.cli").next()
+<
+
+:Sidekick cli prev Select the previous agent tab.>lua
+    require("sidekick.cli").prev()
+<
+
 :Sidekick cli prompt Select a prompt to send>lua
     ---@param opts? sidekick.cli.Prompt|{cb:nil}
     ---@overload fun(cb:fun(msg?:string))
     require("sidekick.cli").prompt(opts)
+<
+
+:Sidekick cli reference Reference another running agent in the current agent without copying its conversation.
+The target receives a small file reference containing the source agent and session ids,
+plus a command it can use to query that live agent when needed.
+By default, `<a-a>` opens the source picker in terminal mode and `<leader>ba`
+opens it in normal mode. The current panel agent is always the default target.>lua
+    ---@param opts? sidekick.cli.AgentReferenceOpts
+    require("sidekick.cli").reference(opts)
+<
+
+:Sidekick cli rename Rename the active agent tab.>lua
+    ---@param opts? string|{title?:string}
+    require("sidekick.cli").rename(opts)
 <
 
 Render a message template or prompt>lua
@@ -480,8 +868,13 @@ Render a message template or prompt>lua
     require("sidekick.cli").render(opts)
 <
 
+:Sidekick cli resize Resize or reposition the active agent container.>lua
+    ---@param opts? {width?:integer,height?:integer,row?:integer,col?:integer}
+    require("sidekick.cli").resize(opts)
+<
+
 :Sidekick cli select Start or attach to a CLI tool>lua
-    ---@param opts? sidekick.cli.Select|{cb:nil}|{focus?:boolean}
+    ---@param opts? sidekick.cli.Select|{cb:nil}|{focus?:boolean,cwd?:string}
     ---@overload fun(cb:fun(state?:sidekick.cli.State))
     require("sidekick.cli").select(opts)
 <
@@ -492,16 +885,57 @@ Render a message template or prompt>lua
     require("sidekick.cli").send(opts)
 <
 
+:Sidekick cli sessions List every session sidekick knows about: attached, detached (live in the
+mux server), with the id `:Sidekick cli attach/detach/kill` accept.>lua
+    ---@param opts? {cwd?:string}
+    require("sidekick.cli").sessions(opts)
+<
+
 :Sidekick cli show>lua
     ---@param opts? sidekick.cli.Show
     ---@overload fun(name: string)
     require("sidekick.cli").show(opts)
 <
 
+:Sidekick cli status Dump the scanned terminal tail with the activity markers used for
+status detection, so they can be verified against a live screen.>lua
+    require("sidekick.cli").status()
+<
+
+:Sidekick cli switch Fuzzy-select an agent tab in the current Sidekick container.
+Use `filter = "attention"` to show only unread, waiting, or failed agents.
+From the command line, use `:Sidekick cli switch filter=attention`.>lua
+    ---@param opts? {filter?:sidekick.cli.AgentFilter}
+    require("sidekick.cli").switch(opts)
+<
+
+:Sidekick cli sync Re-read bufferline.nvim-style global keymaps for agent tabs.>lua
+    require("sidekick.cli").sync()
+<
+
 :Sidekick cli toggle>lua
     ---@param opts? sidekick.cli.Show
     ---@overload fun(name: string)
     require("sidekick.cli").toggle(opts)
+<
+
+:Sidekick cli workspace Save or restore persistent agent conversations and
+panel layout.
+
+>vim
+    :Sidekick cli workspace save
+    :Sidekick cli workspace restore
+    :Sidekick cli workspace status
+    :Sidekick cli workspace clear
+<
+
+>lua
+    ---@param action "save"|"restore"|"status"|"clear"
+    require("sidekick.cli").workspace(action)
+<
+
+:Sidekick cli zoom Toggle maximized/normal size for the agent container.>lua
+    require("sidekick.cli").zoom()
 <
 
 
@@ -536,21 +970,27 @@ Available Context Variables ~
 - `{diagnostics}`: The diagnostics for the current buffer.
 - `{diagnostics_all}`: All diagnostics in the workspace.
 - `{quickfix}`: The current quickfix list, including title and formatted items.
+- `{git_diff}`: Unstaged and staged Git changes for the current working tree.
+- `{git_status}`: The current branch and modified file list from Git.
 - `{function}`: The function at cursor (Tree-sitter) - returns location like `function foo @file:10:5`.
 - `{class}`: The class/struct at cursor (Tree-sitter) - returns location.
+- `{treesitter_scope}`: The outermost containing function, class, interface, or struct with full source and line numbers.
 - `{this}`: A special context variable. If the current buffer is a file, it resolves to `{position}`. Otherwise, it resolves to the literal string "this" and appends the current `{selection}` to the prompt.
 
 
 SNACKS.NVIM PICKER INTEGRATION ~
 
-If you’re using snacks.nvim <https://github.com/folke/snacks.nvim>, you can
-send picker selections directly to Sidekick’s AI CLI tools. This is useful
-for sending search results, grep matches, or file selections as context.
+The Sidekick agent switcher uses snacks.nvim
+<https://github.com/folke/snacks.nvim> automatically; no extra Snacks
+configuration is needed for it. The example below is a separate integration for
+sending selections from any other Snacks picker—such as files, grep results,
+or search results—to the active Sidekick agent.
 
 Example Snacks picker configuration ~
 
 >lua
     {
+      -- This extends an existing Snacks installation; it does not install Snacks.
       "folke/snacks.nvim",
       optional = true,
       opts = {
@@ -566,6 +1006,7 @@ Example Snacks picker configuration ~
                 ["<a-a>"] = {
                   "sidekick_send",
                   mode = { "n", "i" },
+                  desc = "Send selection to Sidekick",
                 },
               },
             },
@@ -575,9 +1016,10 @@ Example Snacks picker configuration ~
     }
 <
 
-With this configuration, pressing `<a-a>` in any Snacks picker will send the
-selected items to your current AI CLI session. The integration automatically
-handles:
+With this configuration, pressing `<A-a>` in any Snacks picker sends the
+selected items to the current AI CLI session. Because the spec is marked
+`optional`, it extends an existing Snacks installation and does not install
+Snacks by itself. The integration automatically handles:
 
 - File selections with full paths
 - Grep results with line numbers and positions
@@ -587,19 +1029,33 @@ handles:
 
 CLI KEYMAPS ~
 
-You can customize the keymaps for the CLI window by setting the `cli.win.keys`
-option. The default keymaps are:
+You can customize or disable any CLI-window mapping with `cli.win.keys`. The
+defaults are grouped below; terminal mode is used unless another mode is
+stated.
 
-- `q` (in normal mode): Hide the terminal window.
-- `<c-q>` (in terminal mode): Hide the terminal window.
-- `<c-z>`: Leave the CLI window.
-- `<c-p>`: Insert prompt or context.
+- Session controls: `<C-b>` opens the buffer picker, `<C-f>` opens the file picker,
+    `<C-p>` inserts a prompt/context, `<A-a>` references another agent, and `<A-f>` forks
+    the current conversation.
+- Window controls: `<C-.>` hides the container, `<C-z>` returns to the previous window
+    without hiding it, and `<C-h/j/k/l>` navigates to another window when one exists.
+    In normal mode, `q` and `<C-q>` hide the container; in terminal mode, `<C-q>` enters
+    normal mode.
+- Agent navigation in normal mode: `<S-h>`/`[b` and `<S-l>`/`]b` select the previous or
+    next agent; `[B` and `]B` reorder tabs; `<a-s>` or `<c-g>` (terminal mode) opens the agent switcher;
+    `<leader>bb` or leader + backtick returns to the previously active agent.
+- Agent actions in normal mode: `<leader>ba` references, `<leader>bf` forks,
+    `<leader>bp` pins, and `<leader>bd` closes the current agent. `<leader>bo`,
+    `<leader>bl`, `<leader>br`, `<leader>bP`, `<leader>bi`, and `<leader>bD` close other,
+    left, right, unpinned, invisible, or current-agent-plus-container targets respectively.
+- Resize in normal mode with `<M-Left>`, `<M-Right>`, `<M-Down>`, and `<M-Up>`.
+- In terminal normal mode, `<CR>` sends Enter to the terminal and returns to terminal
+    input mode.
 
 Example of how to override the default keymaps ~
 
 >lua
     {
-      "folke/sidekick.nvim",
+      "DDGRCF/sidekick.nvim",
       opts = {
         cli = {
           win = {
@@ -621,45 +1077,87 @@ Example of how to override the default keymaps ~
 <
 
 
+MACOS ALT KEYS ~
+
+Every default `<m-…>` keymap (`<m-u>`/`<m-d>` scroll, `<m-a>` reference,
+`<m-f>` fork, `<a-z>` zoom, `<m-left>`/`<m-right>`/`<m-up>`/`<m-down>` panel
+resize) needs the terminal to send `Option` as `ESC` (Alt). macOS only does
+that when the terminal is configured for it.
+
+Neovim must also see `macmeta` enabled — that is the `Option` → `Alt` gate
+on macOS builds, and `:checkhealth sidekick` reports it when it is off.
+
+  -------------------------------------------------------------------------------------------------
+  Terminal                              Setting
+  ------------------------------------- -----------------------------------------------------------
+  Ghostty                               macos-option-as-alt = true in ~/.config/ghostty/config
+                                        (defaults to true only on US layouts)
+
+  kitty                                 macos_option_as_alt yes in ~/.config/kitty/kitty.conf
+
+  WezTerm                               config.send_composed_key_when_left_alt_is_pressed = false
+
+  iTerm2                                Profiles → Keys → Left Option key: Esc+
+
+  Alacritty                             [window] option_as_alt = "Both" (macOS builds only)
+
+  Terminal.app                          Profiles → Keyboard → Use Option as Meta key
+  -------------------------------------------------------------------------------------------------
+Without it, `Option` sends a unicode character instead of the Alt escape
+prefix, so those keymaps never fire. If you cannot change the terminal, rebind
+the panel keys to a multiplexer-safe alternative — see the keymap example
+above.
+
+
+  [!NOTE] Alt keys collide with the multiplexer in some layouts: zellij binds
+  `Alt j`/`Alt k` to `MoveFocus`, so avoid `Alt` + `hjkl` for Sidekick keymaps
+  when running zellij.
+
 DEFAULT CLI TOOLS ~
 
 Sidekick preconfigures popular AI CLIs. Run `:checkhealth sidekick` to see
 which ones are installed.
 
-  -----------------------------------------------------------------------------------
-  Tool                  Description   Installation
-  --------------------- ------------- -----------------------------------------------
-  claude                Claude Code   See Claude Code docs
-                        CLI
+  --------------------------------------------------------------------------------------------------------------------
+  Tool          Description   Installation                                 Resume   Fork   Continue   Managed session
+  ------------- ------------- ------------------------------------------- -------- ------ ---------- -----------------
+  antigravity   Google        curl -fsSL                                    yes     yes      yes             -
+                Antigravity   https://antigravity.google/cli/install.sh |
+                CLI           bash
 
-  codex                 OpenAI Codex  See OpenAI docs
-                        CLI           
+  claude        Claude Code   See Claude Code docs                          yes     yes      yes             -
+                CLI
 
-  copilot               GitHub        npm install -g @githubnext/github-copilot-cli
-                        Copilot CLI   
+  codex         OpenAI Codex  See OpenAI docs                               yes     yes      yes             -
+                CLI
 
-  crush                 Charm’s AI    See installation
-                        assistant     
+  copilot       GitHub        npm install -g                                yes      -       yes            yes
+                Copilot CLI   @githubnext/github-copilot-cli
 
-  cursor                Cursor CLI    See Cursor docs
-                        agent         
+  crush         Charm’s AI    See installation                              yes      -        -              -
+                assistant
 
-  gemini                Google Gemini See repo
-                        CLI           
+  cursor        Cursor CLI    See Cursor docs                               yes     yes       -              -
+                agent
 
-  grok                  Grok Build    See https://x.ai/cli
-                        CLI
+  devin         Devin CLI     curl -fsSL https://cli.devin.ai/install.sh    yes      -       yes             -
+                              | bash
 
-  opencode              OpenCode CLI  npm install -g opencode
+  grok          Grok Build    curl -fsSL https://x.ai/cli/install.sh |      yes     yes       -              -
+                CLI           bash
 
-  qwen                  Alibaba Qwen  See repo
-                        Code          
-  -----------------------------------------------------------------------------------
+  omp           Oh My Pi CLI  bun install -g @oh-my-pi/pi-coding-agent      yes     yes      yes            yes
+
+  opencode      OpenCode CLI  npm install -g opencode                       yes     yes      yes             -
+
+  pi            Pi coding     See installation                              yes     yes      yes            yes
+                agent
+  --------------------------------------------------------------------------------------------------------------------
 
   [!TIP] After installing tools, restart Neovim or run `:Sidekick cli select` to
   see them available.
 
-COMMANDS                                *sidekick.nvim-sidekick.nvim-commands*
+COMMANDS                               *sidekick.nvim-oh-my-sidekick-commands*
 
 Sidekick provides a `:Sidekick` command that allows you to interact with the
 plugin from the command line. The command is a thin wrapper around the Lua API,
@@ -698,57 +1196,89 @@ Here’s a list of the available commands:
 
 **NES (nes)**
 
-- `enable`: Enable Next Edit Suggestions.
+- `accept`: Accept the edit hunk under the cursor.
+- `apply`: Apply all active text edits.
+- `clear`: Clear all active edits.
 - `disable`: Disable Next Edit Suggestions.
+- `enable`: Enable Next Edit Suggestions.
+- `jump`: Jump to the start of the active edit.
+- `next`: Jump to the next active edit hunk, wrapping at the end.
+- `prev`: Jump to the previous active edit hunk, wrapping at the beginning.
+- `preview`: Open the active edits in a side-by-side floating diff.
+- `reject`: Reject the edit hunk under the cursor.
+- `review`: Toggle the side-by-side review preview.
 - `toggle`: Toggle Next Edit Suggestions.
-- `update`: Trigger a new suggestion.
-- `clear`: Clear the current suggestion.
+- `update`: Request new edits from the LSP server.
 
 **CLI (cli)**
 
-- `show`: Show the CLI window.
-- `toggle`: Toggle the CLI window.
+- `attach`: Attach to a live background session by session id, or open the picker.
+- `close`: Close the active agent tab.
+- `detach`: Detach a session from this editor without stopping the agent.
+- `focus`: Toggle focus of the active agent container.
+- `fork`: Fork the active agent’s native conversation.
 - `hide`: Hide the CLI window.
-- `close`: Close the CLI window.
-- `focus`: Focus the CLI window.
+- `kill`: Kill a session’s agent process for good.
+- `move`: Move the shared agent container.
+- `new`: Start a new independent agent.
+- `next` / `prev`: Select the next / previous agent tab.
+- `prompt`: Select a prompt to send to the current CLI tool.
+- `reference`: Reference another running agent without copying its conversation.
+- `rename`: Rename the active agent tab.
+- `resize`: Resize or reposition the active agent container.
 - `select`: Select a CLI tool to open.
 - `send`: Send a message to the current CLI tool.
-- `prompt`: Select a prompt to send to the current CLI tool.
+- `sessions`: List every session sidekick knows about.
+- `show`: Show the CLI window.
+- `status`: Dump the scanned terminal tail with activity markers.
+- `switch`: Fuzzy-select an agent tab in the current container.
+- `sync`: Re-read bufferline.nvim-style global keymaps for agent tabs.
+- `toggle`: Toggle the CLI window.
+- `workspace`: `save` / `restore` / `status` / `clear` the persistent workspace.
+- `zoom`: Toggle maximized/normal size for the agent container.
 
 Examples ~
 
 Here are some examples of how to use the `:Sidekick` command:
 
 - Toggle the CLI window:
-    >
+
+>
         :Sidekick cli toggle
-    <
+<
     Lua equivalent:
-    >lua
+
+>lua
         require("sidekick.cli").toggle()
-    <
+<
 - Send the visual selection to the current CLI tool:
-    >
+
+>
         :'<,'>Sidekick cli send msg="{selection}"
-    <
+<
     Lua equivalent:
-    >lua
+
+>lua
         require("sidekick.cli").send({ msg = "{selection}" })
-    <
+<
 - Show the CLI window for the `grok` tool and focus it:
-    >
+
+>
         :Sidekick cli show name=grok focus=true
-    <
+<
     Lua equivalent:
-    >lua
+
+>lua
         require("sidekick.cli").show({ name = "grok", focus = true })
-    <
+<
 
 
-STATUSLINE INTEGRATION    *sidekick.nvim-sidekick.nvim-statusline-integration*
+STATUSLINE INTEGRATION   *sidekick.nvim-oh-my-sidekick-statusline-integration*
 
-Using the `require("sidekick.status")` API, you can easily integrate **Copilot
-LSP** and **CLI sessions** in your statusline.
+Using the `require("sidekick.status")` API, you can integrate **Copilot LSP**
+and **CLI sessions** in your statusline. The example displays total and
+attention counts, changes color for errors/attention/working agents, and opens
+the current agent switcher with an attention filter when clicked.
 
 Example for lualine.nvim ~
 
@@ -758,7 +1288,8 @@ Example for lualine.nvim ~
       opts = function(_, opts)
         opts.sections = opts.sections or {}
         opts.sections.lualine_c = opts.sections.lualine_c or {}
-    
+        opts.sections.lualine_x = opts.sections.lualine_x or {}
+
         -- Copilot status
         table.insert(opts.sections.lualine_c, {
           function()
@@ -775,18 +1306,31 @@ Example for lualine.nvim ~
             return status.get() ~= nil
           end,
         })
-    
+
         -- CLI session status
         table.insert(opts.sections.lualine_x, 2, {
           function()
-            local status = require("sidekick.status").cli()
-            return " " .. (#status > 1 and #status or "")
+            local status = require("sidekick.status").summary()
+            local text = (" %d"):format(status.total)
+            return status.attention > 0 and (text .. (" !%d"):format(status.attention)) or text
           end,
           cond = function()
-            return #require("sidekick.status").cli() > 0
+            return require("sidekick.status").summary().total > 0
           end,
           color = function()
+            local status = require("sidekick.status").summary()
+            if status.error > 0 then
+              return "SidekickCliStatusError"
+            elseif status.attention > 0 then
+              return "SidekickCliAttention"
+            elseif status.working > 0 or status.starting > 0 then
+              return "SidekickCliStatusWorking"
+            end
             return "Special"
+          end,
+          on_click = function()
+            local status = require("sidekick.status").summary()
+            require("sidekick.cli").switch({ filter = status.attention > 0 and "attention" or "all" })
           end,
         })
       end,
@@ -794,7 +1338,7 @@ Example for lualine.nvim ~
 <
 
 
-FAQ                                          *sidekick.nvim-sidekick.nvim-faq*
+FAQ                                         *sidekick.nvim-oh-my-sidekick-faq*
 
 
 DOES SIDEKICK.NVIM REPLACE COPILOT’S INLINE SUGGESTIONS? ~
@@ -813,7 +1357,7 @@ HOW IS THIS DIFFERENT FROM COPILOT.LUA OR COPILOT.VIM? ~
 you type). `sidekick.nvim` adds:
 
 - **Next Edit Suggestions (NES)**: Multi-line refactorings and context-aware edits across your file
-- **AI CLI Integration**: Built-in terminal for Claude, Gemini, and other AI tools
+- **AI CLI Integration**: Built-in terminal for Claude, Codex, and other AI tools
 
 Use them together for the complete experience!
 
@@ -853,8 +1397,8 @@ Make sure you have tmux or zellij installed and enable the multiplexer:
 DO I NEED A GITHUB COPILOT SUBSCRIPTION? ~
 
 Yes, but only for the **NES feature** (Next Edit Suggestions). The **AI CLI
-integration** works independently with any CLI tool (Claude, Gemini, etc.) and
-doesn’t require Copilot.
+integration** works independently with any configured CLI tool and doesn’t
+require Copilot.
 
 
 CAN I USE THIS WITHOUT NES, JUST FOR CLI TOOLS? ~
@@ -914,7 +1458,5 @@ Add them to your config:
 <
 
 Then use with `<leader>ap` or `:Sidekick cli prompt`.
-
-Generated by panvimdoc <https://github.com/kdheepak/panvimdoc>
 
 vim:tw=78:ts=8:noet:ft=help:norl:

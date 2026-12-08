@@ -256,7 +256,7 @@ local defaults = {
       timeout_ms = 2000,
     },
     --- Actual cli tool config is loaded from the runtime path `sk/cli/{tool}.lua` and merged with the config below.
-    --- For default configs, see https://github.com/folke/sidekick.nvim/tree/main/sk/cli
+    --- For default configs, see https://github.com/DDGRCF/sidekick.nvim/tree/main/sk/cli
     -- stylua: ignore
     ---@type table<string, sidekick.cli.Config|{}>
     tools = {

@@ -78,6 +78,7 @@ From keystroke suggestion to autonomous task execution and session restore.
   - [snacks.nvim](https://github.com/folke/snacks.nvim) (Recommended for agent picker and prompt search)
   - [nvim-treesitter-textobjects](https://github.com/nvim-treesitter/nvim-treesitter-textobjects) (for `{function}` and `{class}` context capture)
   - Any supported AI CLI tools: `claude`, `codex`, `antigravity`, `pi`, `copilot`, `grok`, etc.
+    see the [🤖 AI CLI Integration](#-ai-cli-integration) section for details.
   - `tmux` or `zellij` for persistent session management
 
 ---
@@ -97,7 +98,7 @@ Install with your favorite package manager. With [lazy.nvim](https://github.com/
 
 ```lua
 {
-  "folke/sidekick.nvim",
+  "DDGRCF/sidekick.nvim",
   opts = {
     -- add any options here
     cli = {
@@ -219,7 +220,7 @@ Install with your favorite package manager. With [lazy.nvim](https://github.com/
 
 ```lua
 {
-  "folke/sidekick.nvim",
+  "DDGRCF/sidekick.nvim",
   opts = {
     -- add any options here
   },
@@ -513,7 +514,7 @@ local defaults = {
       timeout_ms = 2000,
     },
     --- Actual cli tool config is loaded from the runtime path `sk/cli/{tool}.lua` and merged with the config below.
-    --- For default configs, see https://github.com/folke/sidekick.nvim/tree/main/sk/cli
+    --- For default configs, see https://github.com/DDGRCF/sidekick.nvim/tree/main/sk/cli
     ---@type table<string, sidekick.cli.Config|{}>
     tools = {
       antigravity = {},
@@ -601,7 +602,8 @@ modify text in normal mode, or after applying an edit.
 <!-- api_nes:start -->
 
 <table><tr><th>Cmd</th><th>Lua</th></tr>
-<tr><td><code>:Sidekick nes accept</code> Accept the edit hunk under the cursor.</td><td>
+<tr><td><code>:Sidekick nes accept</code> Accept the edit hunk under the cursor.
+</td><td>
 
 
 ```lua
@@ -610,7 +612,8 @@ require("sidekick.nes").accept()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes apply</code> Apply active text edits</td><td>
+<tr><td><code>:Sidekick nes apply</code> Apply active text edits
+</td><td>
 
 
 ```lua
@@ -619,7 +622,8 @@ require("sidekick.nes").apply()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes clear</code> Clear all active edits</td><td>
+<tr><td><code>:Sidekick nes clear</code> Clear all active edits
+</td><td>
 
 
 ```lua
@@ -627,7 +631,8 @@ require("sidekick.nes").clear()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes disable</code> </td><td>
+<tr><td><code>:Sidekick nes disable</code>
+</td><td>
 
 
 ```lua
@@ -636,7 +641,8 @@ require("sidekick.nes").disable()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes enable</code> </td><td>
+<tr><td><code>:Sidekick nes enable</code>
+</td><td>
 
 
 ```lua
@@ -645,7 +651,8 @@ require("sidekick.nes").enable(enable)
 ```
 
 </td></tr>
-<tr><td> Check if any edits are active in the current buffer</td><td>
+<tr><td> Check if any edits are active in the current buffer
+</td><td>
 
 
 ```lua
@@ -653,7 +660,8 @@ require("sidekick.nes").have()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes jump</code> Jump to the start of the active edit</td><td>
+<tr><td><code>:Sidekick nes jump</code> Jump to the start of the active edit
+</td><td>
 
 
 ```lua
@@ -662,7 +670,8 @@ require("sidekick.nes").jump()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes next</code> Jump to the next active edit hunk, wrapping at the end.</td><td>
+<tr><td><code>:Sidekick nes next</code> Jump to the next active edit hunk, wrapping at the end.
+</td><td>
 
 
 ```lua
@@ -671,7 +680,8 @@ require("sidekick.nes").next()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes prev</code> Jump to the previous active edit hunk, wrapping at the beginning.</td><td>
+<tr><td><code>:Sidekick nes prev</code> Jump to the previous active edit hunk, wrapping at the beginning.
+</td><td>
 
 
 ```lua
@@ -680,7 +690,8 @@ require("sidekick.nes").prev()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes preview</code> Open the active edits in a side-by-side floating diff.</td><td>
+<tr><td><code>:Sidekick nes preview</code> Open the active edits in a side-by-side floating diff.
+</td><td>
 
 
 ```lua
@@ -689,7 +700,8 @@ require("sidekick.nes").preview()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes reject</code> Reject the edit hunk under the cursor.</td><td>
+<tr><td><code>:Sidekick nes reject</code> Reject the edit hunk under the cursor.
+</td><td>
 
 
 ```lua
@@ -698,7 +710,8 @@ require("sidekick.nes").reject()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes review</code> Toggle the side-by-side review preview, falling back to a compact summary.</td><td>
+<tr><td><code>:Sidekick nes review</code> Toggle the side-by-side review preview, falling back to a compact summary.
+</td><td>
 
 
 ```lua
@@ -707,7 +720,8 @@ require("sidekick.nes").review()
 ```
 
 </td></tr>
-<tr><td> </td><td>
+<tr><td>
+</td><td>
 
 
 ```lua
@@ -717,7 +731,8 @@ require("sidekick.nes").review_items(buf)
 ```
 
 </td></tr>
-<tr><td> </td><td>
+<tr><td>
+</td><td>
 
 
 ```lua
@@ -727,7 +742,8 @@ require("sidekick.nes").summary(buf)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes toggle</code> </td><td>
+<tr><td><code>:Sidekick nes toggle</code>
+</td><td>
 
 
 ```lua
@@ -736,7 +752,8 @@ require("sidekick.nes").toggle()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick nes update</code> Request new edits from the LSP server (if any)</td><td>
+<tr><td><code>:Sidekick nes update</code> Request new edits from the LSP server (if any)
+</td><td>
 
 
 ```lua
@@ -818,7 +835,8 @@ in the picker) reattaches the nvim client to the existing process.
 ```vim
 :Sidekick cli attach            " open the agent picker
 :Sidekick cli attach <sid>      " attach that exact session
-```</td><td>
+```
+</td><td>
 
 
 ```lua
@@ -827,7 +845,8 @@ require("sidekick.cli").attach(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli close</code> </td><td>
+<tr><td><code>:Sidekick cli close</code>
+</td><td>
 
 
 ```lua
@@ -847,7 +866,8 @@ behaves like `close` and the agent stops.
 ```vim
 :Sidekick cli detach            " detach the active agent
 :Sidekick cli detach <sid>      " detach that session
-```</td><td>
+```
+</td><td>
 
 
 ```lua
@@ -856,7 +876,8 @@ require("sidekick.cli").detach(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli focus</code> Toggle focus of the active agent container if it is already open.</td><td>
+<tr><td><code>:Sidekick cli focus</code> Toggle focus of the active agent container if it is already open.
+</td><td>
 
 
 ```lua
@@ -866,7 +887,8 @@ require("sidekick.cli").focus(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli fork</code> Fork the active agent's native conversation into a new independent agent.</td><td>
+<tr><td><code>:Sidekick cli fork</code> Fork the active agent's native conversation into a new independent agent.
+</td><td>
 
 
 ```lua
@@ -875,7 +897,8 @@ require("sidekick.cli").fork(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli hide</code> </td><td>
+<tr><td><code>:Sidekick cli hide</code>
+</td><td>
 
 
 ```lua
@@ -893,7 +916,8 @@ refuses to run rather than guessing which agent you meant.
 
 ```vim
 :Sidekick cli kill <sid>        " confirm, then kill
-```</td><td>
+```
+</td><td>
 
 
 ```lua
@@ -902,7 +926,8 @@ require("sidekick.cli").kill(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli move</code> Move the shared agent container.</td><td>
+<tr><td><code>:Sidekick cli move</code> Move the shared agent container.
+</td><td>
 
 
 ```lua
@@ -911,7 +936,8 @@ require("sidekick.cli").move(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli new</code> Start a new independent agent, even when the same tool is already running.</td><td>
+<tr><td><code>:Sidekick cli new</code> Start a new independent agent, even when the same tool is already running.
+</td><td>
 
 
 ```lua
@@ -920,7 +946,8 @@ require("sidekick.cli").new(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli next</code> Select the next agent tab.</td><td>
+<tr><td><code>:Sidekick cli next</code> Select the next agent tab.
+</td><td>
 
 
 ```lua
@@ -928,7 +955,8 @@ require("sidekick.cli").next()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli prev</code> Select the previous agent tab.</td><td>
+<tr><td><code>:Sidekick cli prev</code> Select the previous agent tab.
+</td><td>
 
 
 ```lua
@@ -936,7 +964,8 @@ require("sidekick.cli").prev()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli prompt</code> Select a prompt to send</td><td>
+<tr><td><code>:Sidekick cli prompt</code> Select a prompt to send
+</td><td>
 
 
 ```lua
@@ -950,7 +979,8 @@ require("sidekick.cli").prompt(opts)
 The target receives a small file reference containing the source agent and session ids,
 plus a command it can use to query that live agent when needed.
 By default, `<a-a>` opens the source picker in terminal mode and `<leader>ba`
-opens it in normal mode. The current panel agent is always the default target.</td><td>
+opens it in normal mode. The current panel agent is always the default target.
+</td><td>
 
 
 ```lua
@@ -959,7 +989,8 @@ require("sidekick.cli").reference(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli rename</code> Rename the active agent tab.</td><td>
+<tr><td><code>:Sidekick cli rename</code> Rename the active agent tab.
+</td><td>
 
 
 ```lua
@@ -968,7 +999,8 @@ require("sidekick.cli").rename(opts)
 ```
 
 </td></tr>
-<tr><td> Render a message template or prompt</td><td>
+<tr><td> Render a message template or prompt
+</td><td>
 
 
 ```lua
@@ -977,7 +1009,8 @@ require("sidekick.cli").render(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli resize</code> Resize or reposition the active agent container.</td><td>
+<tr><td><code>:Sidekick cli resize</code> Resize or reposition the active agent container.
+</td><td>
 
 
 ```lua
@@ -986,7 +1019,8 @@ require("sidekick.cli").resize(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli select</code> Start or attach to a CLI tool</td><td>
+<tr><td><code>:Sidekick cli select</code> Start or attach to a CLI tool
+</td><td>
 
 
 ```lua
@@ -996,7 +1030,8 @@ require("sidekick.cli").select(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli send</code> Send a message or prompt to a CLI</td><td>
+<tr><td><code>:Sidekick cli send</code> Send a message or prompt to a CLI
+</td><td>
 
 
 ```lua
@@ -1007,7 +1042,8 @@ require("sidekick.cli").send(opts)
 
 </td></tr>
 <tr><td><code>:Sidekick cli sessions</code> List every session sidekick knows about: attached, detached (live in the
-mux server), with the id `:Sidekick cli attach/detach/kill` accept.</td><td>
+mux server), with the id `:Sidekick cli attach/detach/kill` accept.
+</td><td>
 
 
 ```lua
@@ -1016,7 +1052,8 @@ require("sidekick.cli").sessions(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli show</code> </td><td>
+<tr><td><code>:Sidekick cli show</code>
+</td><td>
 
 
 ```lua
@@ -1027,7 +1064,8 @@ require("sidekick.cli").show(opts)
 
 </td></tr>
 <tr><td><code>:Sidekick cli status</code> Dump the scanned terminal tail with the activity markers used for
-status detection, so they can be verified against a live screen.</td><td>
+status detection, so they can be verified against a live screen.
+</td><td>
 
 
 ```lua
@@ -1037,7 +1075,8 @@ require("sidekick.cli").status()
 </td></tr>
 <tr><td><code>:Sidekick cli switch</code> Fuzzy-select an agent tab in the current Sidekick container.
 Use `filter = "attention"` to show only unread, waiting, or failed agents.
-From the command line, use `:Sidekick cli switch filter=attention`.</td><td>
+From the command line, use `:Sidekick cli switch filter=attention`.
+</td><td>
 
 
 ```lua
@@ -1046,7 +1085,8 @@ require("sidekick.cli").switch(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli sync</code> Re-read bufferline.nvim-style global keymaps for agent tabs.</td><td>
+<tr><td><code>:Sidekick cli sync</code> Re-read bufferline.nvim-style global keymaps for agent tabs.
+</td><td>
 
 
 ```lua
@@ -1054,7 +1094,8 @@ require("sidekick.cli").sync()
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli toggle</code> </td><td>
+<tr><td><code>:Sidekick cli toggle</code>
+</td><td>
 
 
 ```lua
@@ -1071,7 +1112,8 @@ require("sidekick.cli").toggle(opts)
 :Sidekick cli workspace restore
 :Sidekick cli workspace status
 :Sidekick cli workspace clear
-```</td><td>
+```
+</td><td>
 
 
 ```lua
@@ -1080,7 +1122,8 @@ require("sidekick.cli").workspace(action)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli zoom</code> Toggle maximized/normal size for the agent container.</td><td>
+<tr><td><code>:Sidekick cli zoom</code> Toggle maximized/normal size for the agent container.
+</td><td>
 
 
 ```lua
@@ -1215,7 +1258,7 @@ grouped below; terminal mode is used unless another mode is stated.
 
 ```lua
 {
-  "folke/sidekick.nvim",
+  "DDGRCF/sidekick.nvim",
   opts = {
     cli = {
       win = {
@@ -1328,22 +1371,46 @@ Here's a list of the available commands:
 
 **NES (`nes`)**
 
-- `enable`: Enable Next Edit Suggestions.
+- `accept`: Accept the edit hunk under the cursor.
+- `apply`: Apply all active text edits.
+- `clear`: Clear all active edits.
 - `disable`: Disable Next Edit Suggestions.
+- `enable`: Enable Next Edit Suggestions.
+- `jump`: Jump to the start of the active edit.
+- `next`: Jump to the next active edit hunk, wrapping at the end.
+- `prev`: Jump to the previous active edit hunk, wrapping at the beginning.
+- `preview`: Open the active edits in a side-by-side floating diff.
+- `reject`: Reject the edit hunk under the cursor.
+- `review`: Toggle the side-by-side review preview.
 - `toggle`: Toggle Next Edit Suggestions.
-- `update`: Trigger a new suggestion.
-- `clear`: Clear the current suggestion.
+- `update`: Request new edits from the LSP server.
 
 **CLI (`cli`)**
 
-- `show`: Show the CLI window.
-- `toggle`: Toggle the CLI window.
+- `attach`: Attach to a live background session by session id, or open the picker.
+- `close`: Close the active agent tab.
+- `detach`: Detach a session from this editor without stopping the agent.
+- `focus`: Toggle focus of the active agent container.
+- `fork`: Fork the active agent's native conversation.
 - `hide`: Hide the CLI window.
-- `close`: Close the CLI window.
-- `focus`: Focus the CLI window.
+- `kill`: Kill a session's agent process for good.
+- `move`: Move the shared agent container.
+- `new`: Start a new independent agent.
+- `next` / `prev`: Select the next / previous agent tab.
+- `prompt`: Select a prompt to send to the current CLI tool.
+- `reference`: Reference another running agent without copying its conversation.
+- `rename`: Rename the active agent tab.
+- `resize`: Resize or reposition the active agent container.
 - `select`: Select a CLI tool to open.
 - `send`: Send a message to the current CLI tool.
-- `prompt`: Select a prompt to send to the current CLI tool.
+- `sessions`: List every session sidekick knows about.
+- `show`: Show the CLI window.
+- `status`: Dump the scanned terminal tail with activity markers.
+- `switch`: Fuzzy-select an agent tab in the current container.
+- `sync`: Re-read bufferline.nvim-style global keymaps for agent tabs.
+- `toggle`: Toggle the CLI window.
+- `workspace`: `save` / `restore` / `status` / `clear` the persistent workspace.
+- `zoom`: Toggle maximized/normal size for the agent container.
 
 </details>
 

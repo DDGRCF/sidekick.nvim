@@ -59,10 +59,14 @@ function M.mod(mod)
     local code = {} ---@type string[]
     code[#code + 1] = #comments > 0 and table.concat(comments, "\n") or nil
     code[#code + 1] = ('require("sidekick.%s").%s(%s)'):format(mod, method.name, method.args or "")
+    -- The description cell must end with a newline: a pandoc run over a fence
+    -- that shares a line with `</td><td>` treats the fence as literal HTML.
+    local desc_cell = table.concat(desc, "\n")
+    desc_cell = desc_cell ~= "" and (" " .. desc_cell) or ""
     lines[#lines + 1] = string.format(
-      "<tr><td>%s %s</td><td>\n\n\n%s\n\n</td></tr>",
+      "<tr><td>%s%s\n</td><td>\n\n\n%s\n\n</td></tr>",
       vim.tbl_contains(commands, cmd) and ("<code>:Sidekick %s %s</code>"):format(mod, cmd) or "",
-      table.concat(desc, "\n"),
+      desc_cell,
       ("```lua\n%s\n```"):format(table.concat(code, "\n"))
     )
   end

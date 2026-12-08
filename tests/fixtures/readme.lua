@@ -1,5 +1,5 @@
 local base = {
-  "folke/sidekick.nvim",
+  "DDGRCF/sidekick.nvim",
   opts = {
     -- add any options here
     cli = {
@@ -78,7 +78,7 @@ local base = {
 }
 
 local custom = {
-  "folke/sidekick.nvim",
+  "DDGRCF/sidekick.nvim",
   opts = {
     -- add any options here
   },
