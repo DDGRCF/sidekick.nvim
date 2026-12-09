@@ -790,7 +790,10 @@ from a quiet-output timeout. Configure individual states with `cli.status.notify
 set it to `false` to disable all agent-status notifications.
 
 Agent workspaces are saved automatically. Restore is scoped to agents whose working directory exactly matches
-Neovim's current directory; sessions from other directories remain saved. When no agent is running and a saved workspace exists,
+Neovim's current directory; sessions from other directories remain saved. Restore also includes persisted Bridge/App RPC
+session records for that directory, even when the conversation was never opened in a Neovim panel. A conversation whose
+App RPC process is still alive is skipped instead of being resumed twice.
+When no agent is running and a saved workspace exists,
 the normal CLI selector and the empty agent switcher offer actions to start a new agent or resume.
 During restore,
 Sidekick first reattaches a live tmux/zellij session; if the process is gone, it starts

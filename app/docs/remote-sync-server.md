@@ -192,6 +192,10 @@ nvim --headless -u NONE --cmd 'set rtp^=/path/to/sidekick.nvim' \
 4. `Util.set_state(sid, {tool,cwd,instance_id,conversation?})` 落盘（让 bridge/state 读器立即认得它）；
 5. `print(vim.json.encode({cmd=..., env=..., mux_focus=..., sid=..., cwd=...}))`，`qa!` 退出。
 
+RPC runtime 的 session state 还会写可选的 `runtime_pid`。Neovim 的 workspace restore 会把当前目录的这些记录作为恢复候选；
+PID 仍存活时跳过，避免 App 与 Neovim 同时恢复同一个 conversation。升级顺序应先部署 Bridge 再重载 Neovim，
+这样运行中的 App 会话才会带上 `runtime_pid`。
+
 `internal/launch`：`exec` 上述命令，timeout 3s，解析 stdout JSON；nvim 缺失/超时/非 0 退出 →
 `ERROR_CODE_UNAVAILABLE`。失败时若 `remote.lua` 已写 state 但 tmux new-session 失败，
 bridge 侧调 `remote.lua --cleanup <sid>`（`Util.del_state`）回滚。

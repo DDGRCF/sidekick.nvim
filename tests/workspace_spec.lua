@@ -21,6 +21,9 @@ describe("cli workspace", function()
   local restore_waiters
   local retain
   local retain_panels
+  local list_state
+  local resume_preflight
+  local tab_id
 
   before_each(function()
     saved_workspace = Util.get_state("cli-workspace")
@@ -34,6 +37,12 @@ describe("cli workspace", function()
     restore_waiters = Workspace.restore_waiters
     retain = Workspace.retain
     retain_panels = Workspace.retain_panels
+    list_state = Util.list_state
+    resume_preflight = Resume.preflight
+    tab_id = vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id
+    Util.list_state = function()
+      return {}
+    end
     Workspace.retain = {}
     Workspace.retain_panels = {}
   end)
@@ -58,6 +67,9 @@ describe("cli workspace", function()
     Workspace.restore_waiters = restore_waiters
     Workspace.retain = retain or {}
     Workspace.retain_panels = retain_panels or {}
+    Util.list_state = list_state
+    Resume.preflight = resume_preflight
+    vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = tab_id
     Workspace.partial = false
     Workspace.restoring = false
     if saved_workspace == nil then
@@ -67,6 +79,22 @@ describe("cli workspace", function()
     end
     terminal = nil
   end)
+
+  local function persisted_record(tool, cwd, instance_id, conv_id, runtime_pid, mtime)
+    local key = Session.sid({ tool = tool, cwd = cwd, instance_id = instance_id })
+    return {
+      key = key,
+      mtime = mtime or 0,
+      data = {
+        tool = tool,
+        cwd = cwd,
+        instance_id = instance_id,
+        title = "Persisted " .. conv_id,
+        conversation = { provider = tool, id = conv_id, resumable = true },
+        runtime_pid = runtime_pid,
+      },
+    }
+  end
 
   it("leaves workspace restore user-driven by default", function()
     assert.is_false(Config.cli.workspace.autorestore)
@@ -259,6 +287,104 @@ describe("cli workspace", function()
     assert.is_true(saved_keys.other)
     assert.is_nil(tab_ids["scoped-child"])
     assert.is_nil(tab_ids["scoped-other"])
+  end)
+
+  it("restores persisted App sessions for the exact current directory", function()
+    local cwd = Session.cwd({})
+    local other_cwd = vim.fn.tempname()
+    local current = persisted_record("codex", cwd, "app00001", "conv-app-current", nil, 2)
+    local other = persisted_record("codex", other_cwd, "app00002", "conv-app-other", nil, 3)
+    local invalid = persisted_record("codex", cwd, "app00003", "conv-invalid-key", nil, 4)
+    invalid.key = "not-a-session"
+    Util.list_state = function()
+      return { current, other, invalid }
+    end
+    Util.del_state("cli-workspace")
+    Session.sessions = function()
+      return {}
+    end
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    local attempted = {}
+    Resume.preflight = function(_, saved)
+      attempted[#attempted + 1] = saved.conversation.id
+      return false, "active_writer"
+    end
+
+    Workspace.restore({ silent = true })
+
+    assert.are.same({ "conv-app-current" }, attempted)
+  end)
+
+  it("deduplicates workspace and persisted sessions by conversation", function()
+    local cwd = Session.cwd({})
+    local key = Session.sid({ tool = "codex", cwd = cwd, instance_id = "saved001" })
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {
+        {
+          key = key,
+          tool = "codex",
+          cwd = cwd,
+          backend = "terminal",
+          instance_id = "saved001",
+          conversation = { provider = "codex", id = "conv-shared", resumable = true },
+        },
+      },
+      panels = {
+        {
+          tab = { id = "dedupe-panel", cwd = cwd },
+          order = { key },
+          pinned = {},
+          layout = "right",
+          sizes = {},
+        },
+      },
+    })
+    Util.list_state = function()
+      return {
+        persisted_record("codex", cwd, "app00004", "conv-shared", nil, 3),
+        persisted_record("codex", cwd, "app00005", "conv-app-only", nil, 2),
+      }
+    end
+    Session.sessions = function()
+      return {}
+    end
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    local attempted = {}
+    Resume.preflight = function(_, saved)
+      attempted[#attempted + 1] = saved.conversation.id
+      return false, "active_writer"
+    end
+
+    Workspace.restore({ silent = true })
+
+    assert.are.same({ "conv-shared", "conv-app-only" }, attempted)
+  end)
+
+  it("does not steal a conversation from a live App RPC process", function()
+    local cwd = Session.cwd({})
+    Util.del_state("cli-workspace")
+    Util.list_state = function()
+      return { persisted_record("codex", cwd, "app00006", "conv-app-live", vim.fn.getpid(), 2) }
+    end
+    Session.sessions = function()
+      return {}
+    end
+    local attempted = {}
+    Resume.preflight = function(_, saved)
+      attempted[#attempted + 1] = saved.conversation.id
+      return true
+    end
+
+    Workspace.restore({ silent = true })
+
+    assert.are.same({}, attempted)
+    assert.is_true(Workspace.has_saved_agents())
   end)
 
   it("keeps the cwd of an existing tab when restoring its panel", function()

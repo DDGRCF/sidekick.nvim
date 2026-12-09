@@ -117,3 +117,26 @@ describe("curl", function()
     }, command)
   end)
 end)
+
+describe("list_state", function()
+  it("lists JSON state records and ignores backups", function()
+    local key = "test-list-state-" .. tostring(vim.uv.hrtime())
+    local value = { tool = "codex", cwd = "/tmp/demo", conversation = { id = "conv-1" } }
+    assert.is_true((Util.set_state(key, value)))
+    local path = vim.fn.stdpath("state") .. "/sidekick/" .. key .. ".json"
+    vim.fn.writefile({ "not json" }, path .. ".bak")
+
+    local found
+    for _, record in ipairs(Util.list_state()) do
+      if record.key == key then
+        found = record
+        break
+      end
+    end
+
+    Util.del_state(key)
+    vim.fn.delete(path .. ".bak")
+    assert.is_not_nil(found)
+    assert.are.same(value, found.data)
+  end)
+end)

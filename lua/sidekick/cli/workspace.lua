@@ -574,6 +574,95 @@ local function lacks_exact_conversation(agent)
     or conversation.id:find("[%c%s]")
 end
 
+local function pid_alive(pid)
+  if type(pid) ~= "number" or pid <= 0 then
+    return false
+  end
+  local ok, _, err = vim.uv.kill(pid, 0)
+  return ok == 0 or err == "EPERM"
+end
+
+--- Session records written by Bridge RPC sessions live beside cli-workspace.json.
+--- Only accept files whose name matches the canonical sid, so unrelated state
+--- files can never become restore candidates.
+---@param cwd? string
+---@return sidekick.cli.WorkspaceAgent[]
+local function persisted_agents(cwd)
+  local ret = {}
+  for _, record in ipairs(Util.list_state()) do
+    local data = record.data
+    if type(data.tool) == "string" and data.tool ~= "" and type(data.cwd) == "string" and data.cwd ~= "" then
+      local agent_cwd = Session.cwd({ cwd = data.cwd })
+      local instance_id = type(data.instance_id) == "string" and data.instance_id or ""
+      local expected = Session.sid({
+        tool = data.tool,
+        cwd = agent_cwd,
+        instance_id = instance_id ~= "" and instance_id or nil,
+      })
+      local legacy = Session.sid({ tool = data.tool, cwd = agent_cwd })
+      local conversation = data.conversation
+      if type(conversation) == "string" then
+        conversation = { id = conversation, provider = data.tool, resumable = true }
+      end
+      local agent = {
+        key = record.key,
+        tool = data.tool,
+        cwd = agent_cwd,
+        backend = "terminal",
+        instance_id = instance_id,
+        title = type(data.title) == "string" and data.title or nil,
+        conversation = conversation,
+        forked_from = type(data.forked_from) == "table" and data.forked_from or nil,
+        _remote = true,
+        _mtime = record.mtime or 0,
+        _runtime_pid = data.runtime_pid,
+      }
+      if
+        (record.key == expected or record.key == legacy)
+        and (not cwd or agent_cwd == cwd)
+        and not lacks_exact_conversation(agent)
+      then
+        agent._runtime_active = pid_alive(agent._runtime_pid)
+        ret[#ret + 1] = agent
+      end
+    end
+  end
+  table.sort(ret, function(a, b)
+    if a._mtime == b._mtime then
+      return a.key < b.key
+    end
+    return a._mtime > b._mtime
+  end)
+  return ret
+end
+
+local function merge_restore_agents(saved_agents, remote_agents)
+  local ret = {}
+  local keys = {}
+  local conversations = {}
+  local function add(agent)
+    local conv_key
+    if type(agent.conversation) == "table" and type(agent.conversation.id) == "string" then
+      conv_key = agent.tool .. "\0" .. agent.conversation.id
+    end
+    if keys[agent.key] or (conv_key and conversations[conv_key]) then
+      return
+    end
+    keys[agent.key] = true
+    if conv_key then
+      conversations[conv_key] = true
+    end
+    ret[#ret + 1] = agent
+  end
+  for _, agent in ipairs(saved_agents) do
+    add(agent)
+  end
+  for _, agent in ipairs(remote_agents) do
+    add(agent)
+  end
+  return ret
+end
+
 ---@param saved sidekick.cli.WorkspaceState
 ---@param keys table<string,boolean>
 ---@param silent? boolean
@@ -629,13 +718,14 @@ end
 local function scoped_workspace(saved)
   local cwd = Session.cwd({})
   local keys = {}
-  local agents = vim.tbl_filter(function(agent)
+  local saved_agents = vim.tbl_filter(function(agent)
     local matches = Session.cwd({ cwd = agent.cwd }) == cwd
     if matches then
       keys[agent.key] = true
     end
     return matches
   end, saved.agents)
+  local agents = merge_restore_agents(saved_agents, persisted_agents(cwd))
   local panels = vim.tbl_filter(function(panel)
     if
       type(panel.tab.cwd) == "string"
@@ -651,6 +741,49 @@ local function scoped_workspace(saved)
     end
     return false
   end, saved.panels)
+
+  local referenced = {}
+  for _, panel in ipairs(panels) do
+    for _, key in ipairs(panel.order) do
+      referenced[key] = true
+    end
+  end
+  local remote_order = {}
+  for _, agent in ipairs(agents) do
+    if agent._remote and not referenced[agent.key] then
+      remote_order[#remote_order + 1] = agent.key
+    end
+  end
+  if #remote_order > 0 then
+    local tab = vim.api.nvim_get_current_tabpage()
+    local panel_id = vim.t[tab].sidekick_workspace_id
+    if type(panel_id) ~= "string" or panel_id == "" then
+      panel_id = Session.instance("remote")
+      vim.t[tab].sidekick_workspace_id = panel_id
+    end
+    local panel
+    for _, candidate in ipairs(panels) do
+      if candidate.tab.id == panel_id then
+        panel = candidate
+        break
+      end
+    end
+    if not panel then
+      panel = {
+        tab = { id = panel_id, cwd = cwd },
+        order = {},
+        pinned = {},
+        layout = Config.cli.win.layout,
+        sizes = {},
+      }
+      panels[#panels + 1] = panel
+    end
+    for _, key in ipairs(remote_order) do
+      if not vim.tbl_contains(panel.order, key) then
+        panel.order[#panel.order + 1] = key
+      end
+    end
+  end
   return agents, panels
 end
 
@@ -664,12 +797,15 @@ function M.restore(opts)
   local saved = Util.get_state(state_key)
   local invalid = validate(saved)
   if invalid then
+    saved = { version = version, saved_at = os.time(), agents = {}, panels = {} }
+  end
+  local agents, panels = scoped_workspace(saved)
+  if invalid and #agents == 0 then
     if not silent then
       Util.warn("No compatible Sidekick workspace was saved: " .. invalid)
     end
     return { restored = 0, failed = {}, modes = {} }
   end
-  local agents, panels = scoped_workspace(saved)
   local saved_count = #agents
   local cleared_blocks = false
   if not silent then
@@ -693,7 +829,12 @@ function M.restore(opts)
 
     local failed, modes, discarded = {}, {}, {}
     for _, agent in ipairs(agents) do
-      local agent_ok, terminal, err, mode, reason = pcall(restore_agent, agent, discovered, saved.panels)
+      local agent_ok, terminal, err, mode, reason
+      if agent._runtime_active then
+        agent_ok, mode, reason = true, "blocked", "active_writer"
+      else
+        agent_ok, terminal, err, mode, reason = pcall(restore_agent, agent, discovered, saved.panels)
+      end
       if agent_ok and terminal then
         restored[agent.key] = terminal
         restore_modes[agent.key] = mode
@@ -924,7 +1065,7 @@ function M.clear()
 end
 
 local function autorestore()
-  if not M.restoring and Util.get_state(state_key) then
+  if not M.restoring and M.has_saved_agents() then
     M.restore({ silent = true })
   end
 end
@@ -938,7 +1079,7 @@ local function flush_restore_waiters()
 end
 
 local function schedule_autorestore()
-  if M.restore_pending or not Util.get_state(state_key) then
+  if M.restore_pending or not M.has_saved_agents() then
     return
   end
   M.restore_pending = true
@@ -950,9 +1091,14 @@ local function schedule_autorestore()
 end
 
 function M.has_saved_agents()
+  if not Config.cli.workspace.enabled then
+    return false
+  end
+  if #persisted_agents(Session.cwd({})) > 0 then
+    return true
+  end
   local state = Util.get_state(state_key)
-  return Config.cli.workspace.enabled
-    and type(state) == "table"
+  return type(state) == "table"
     and state.version == version
     and type(state.agents) == "table"
     and #state.agents > 0

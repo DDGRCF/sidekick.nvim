@@ -281,6 +281,39 @@ function M.set_state(key, value)
   return true
 end
 
+---@return {key:string,data:table,mtime:integer}[]
+function M.list_state()
+  local ret = {}
+  local scan = vim.uv.fs_scandir(state_dir)
+  if not scan then
+    return ret
+  end
+  while true do
+    local name = vim.uv.fs_scandir_next(scan)
+    if not name then
+      break
+    end
+    if name:sub(-5) == ".json" then
+      local path = state_dir .. "/" .. name
+      local stat = vim.uv.fs_stat(path)
+      local f = io.open(path, "r")
+      if f then
+        local raw = f:read("*a")
+        f:close()
+        local ok, data = pcall(vim.json.decode, raw)
+        if ok and type(data) == "table" then
+          ret[#ret + 1] = {
+            key = name:sub(1, -6),
+            data = data,
+            mtime = stat and stat.mtime.sec or 0,
+          }
+        end
+      end
+    end
+  end
+  return ret
+end
+
 ---@param key string
 ---@return any
 function M.get_state(key)
