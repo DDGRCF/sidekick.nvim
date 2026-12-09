@@ -261,6 +261,16 @@ bridge 侧调 `remote.lua --cleanup <sid>`（`Util.del_state`）回滚。
 - 保存/清除只影响未来新会话，不改写当前会话；同 tool 的写操作在 frame dispatcher 中保序。
 
 
+### 3.11 opencode（ACP 原生会话）
+
+opencode 与 agy/devin/grok 一样走 ACP，而不是磁盘 parser：
+
+- 启动：`opencode acp`（stdio JSON-RPC），`session/new` 返回 `sessionId` + `configOptions`（`model` 分类、`mode` 分类 build/plan）。
+- 恢复：`session/load`（`loadSession: true`），能力表里还有 `session/list`、`fork`、`resume`、`close`。
+- 因此 App 的 Chat 视图直接由 runtime 内存消息驱动；**opencode 没有 `internal/history` parser**，所以重启 bridge 后旧会话不会出现在历史列表，只能靠 state 里的 conversation id 恢复。
+- `HelloInfo` 对没有 history parser 但有 runtime 驱动的 tool 也置 `structured_history=true`，否则手机只会给 opencode 终端视图。
+- 未能支持：`/btw` 快捷键（需要 `opencode run` 适配）、上下文配额（ACP 未上报），以及历史列表（`session/list` 已具备，尚未接入 `ListHistory`）。
+
 ## 4. history 解析器（provider 存储格式）
 
 > 样本均来自真实机器（2026-11-23）。每种格式一个文件 `internal/history/<provider>.go` +
