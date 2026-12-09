@@ -267,9 +267,11 @@ opencode 与 agy/devin/grok 一样走 ACP，而不是磁盘 parser：
 
 - 启动：`opencode acp`（stdio JSON-RPC），`session/new` 返回 `sessionId` + `configOptions`（`model` 分类、`mode` 分类 build/plan）。
 - 恢复：`session/load`（`loadSession: true`），能力表里还有 `session/list`、`fork`、`resume`、`close`。
-- 因此 App 的 Chat 视图直接由 runtime 内存消息驱动；**opencode 没有 `internal/history` parser**，所以重启 bridge 后旧会话不会出现在历史列表，只能靠 state 里的 conversation id 恢复。
+- App 的 Chat 视图由 runtime 内存消息驱动；重启 bridge 后旧会话靠 `internal/history/opencode.go` 恢复。
+- 历史读取走 CLI（`session list --format json` + `export <id>`），缓存 2s；`Watch` 没有文件可监听，按 800ms 轮询 export 比对消息摘要。会话按目录（project）划分，因此 `ListHistory(cwd)` 必须传入目标 cwd 才能看到对应项目的会话。
+- `/btw` 走一次性 `opencode run --title "sidekick btw" --model <provider/model>`；opencode 没有 `--no-session`，所以用固定标题标记，历史 parser 会把这类会话过滤掉，避免污染手机列表。
 - `HelloInfo` 对没有 history parser 但有 runtime 驱动的 tool 也置 `structured_history=true`，否则手机只会给 opencode 终端视图。
-- 未能支持：`/btw` 快捷键（需要 `opencode run` 适配）、上下文配额（ACP 未上报），以及历史列表（`session/list` 已具备，尚未接入 `ListHistory`）。
+- 未能支持：上下文配额（ACP 未上报）与余额显示。
 
 ## 4. history 解析器（provider 存储格式）
 
