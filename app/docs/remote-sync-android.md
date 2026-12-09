@@ -249,4 +249,8 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
   bridge 标记 offline（总纲 §8.5）。
 - 普通 resume 的 `StartSessionRequest.attach_existing=true`（有存活属主则挂载而非重复启动）；
   takeover 流程保持 false 以强制新 RPC runtime（总纲 §8.4）。
+- resume 失败后 App 只自动重试一次（`RESUME_RETRY_DELAY_MS`，6s），且仅对可能自行消失的错误重试：
+  bridge 的 writer flock 冲突（`active writer` / `writer state could not be confirmed`）、provider 自身的
+  「already open in another process」、网络瞬断与超时。工作区/tool 被拒等永久错误不重试，直接报错。
+  日志见 `adb logcat -s SidekickChat | grep vm.resume`。
 - mux/zellij 会话无结构化模型配置通道，模型切换入口对非 RPC 会话显示「先原生接管」。
