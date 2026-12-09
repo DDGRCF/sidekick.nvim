@@ -254,3 +254,12 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
   「already open in another process」、网络瞬断与超时。工作区/tool 被拒等永久错误不重试，直接报错。
   日志见 `adb logcat -s SidekickChat | grep vm.resume`。
 - mux/zellij 会话无结构化模型配置通道，模型切换入口对非 RPC 会话显示「先原生接管」。
+- 终端 ↔ 流式切换是**进程接管**，不是换视图：RPC→终端会 `Runtime.Stop` 掉 agent 再起 tmux TUI，
+  终端→RPC 会 `StopSession` 掉 mux owner 再起新 runtime。因此本轮运行中切换会直接丢弃该轮请求，
+  看起来就是「对话被 Abort」。现在两端都拒绝：App 侧 `switchToNativeTerminal` / `takeOverAsRpc`
+  用 `isTurnInFlight()`（streaming draft / `SessionConfig.isRunning` / 终端 3s 内有输出）拦住并提示
+  「等本轮结束后再切换」，bridge 侧 `SwitchToTerminal` 与 takeover 分支也用
+  `conversationBusy` 兜底（日志 `[chat] switch.terminal-refused` / `resume.takeover-refused`）。
+- 切回聊天时用量徽标（`Ctx N%`）可能短暂为空：`config_updated` 是无重放的推送，bridge 的用量刷新
+  在 goroutine 里跑，推送可能早于订阅建立。App 侧对「完全没有 config」的会话做 3 次有界回读
+  （700/1500/1500ms，`shouldBackfillUsage` 判定），已带 model 的快照会话不轮询。
