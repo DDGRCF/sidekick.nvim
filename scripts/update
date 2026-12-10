@@ -251,7 +251,9 @@ update_android() {
   local detect_js="$REPO_ROOT/.agents/skills/unslop-anything/scripts/detect.js"
   if [[ -f "$detect_js" ]] && command -v node >/dev/null 2>&1; then
     log "Running UI static checks (detect.js)"
-    node "$detect_js" "$REPO_ROOT/app/android/app/src/main/kotlin/dev/ddgrcf/sidekick/ui/"
+    # Advisory scanner: it exits 2 whenever it reports any finding, which under `set -e`
+    # aborted the whole update before Gradle ever ran. Findings are informational.
+    node "$detect_js" "$REPO_ROOT/app/android/app/src/main/kotlin/dev/ddgrcf/sidekick/ui/" || true
   fi
 
   local jdk max_workers
