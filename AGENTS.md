@@ -25,7 +25,7 @@
 ## Paths
 
 - Remote sync (phone ↔ relay ↔ bridge): read `app/docs/remote-sync-design.md` (master), `remote-sync-server.md` (Go), `remote-sync-android.md` (Kotlin) before touching `app/server` or `app/android`.
-- Release & update workflow (Android app / local bridge / `jdserver` relay): follow `app/docs/update-workflow.md` via `./scripts/update <relay|bridge|server|android|all>` (add `--release` for signed Android release APK).
+- Release & update workflow (Android app / local bridge / `jdserver` relay): follow `app/docs/update-workflow.md` via `./scripts/update <relay|bridge|server|android|all>` (add `--release` for signed Android release APK). For a versioned release use `./scripts/release [android|bridge|all] [X.Y.Z]` — dry run by default, `--publish` bumps `versionCode`/`versionName`, builds, verifies the signature, tags and creates the GitHub Release.
 - `skills/` – bridge media agent skills（发布用，安装 / 结构见 `skills/README.md`）· `.agents/skills/` – 本地开发 skills（agy-frontend / unslop / unslop-anything）
 - `lua/sidekick/nes/diff.lua` – diff core
 - `lua/sidekick/nes/init.lua` – NES orchestration

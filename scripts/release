@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# Unified release: bump the Android version, build + verify the signed APK, stage the artifact,
+# then (only with --publish) commit the bump, tag it and create a GitHub Release.
+#
+# Default is a dry run: it prints the version it would use and the commands it would run.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ANDROID_DIR="$REPO_ROOT/app/android"
+GRADLE_FILE="$ANDROID_DIR/app/build.gradle.kts"
+STAGE_DIR="/tmp/sidekick-deploy"
+ANDROID_REPO="DDGRCF/sidekick.android"
+
+TARGET="android"
+VERSION=""
+DRY_RUN=1
+PUBLISH=0
+SKIP_TESTS=""
+
+usage() {
+  cat <<'EOF'
+Usage: ./scripts/release [android|bridge|all] [version] [options]
+
+  version          X.Y.Z for versionName. Omitted: patch of the current one is bumped.
+                   versionCode always increments by one.
+
+Options:
+  --publish        Commit the bump, tag it and create the GitHub Release.
+                   Without it: dry run notice + nothing is written or pushed.
+  --yes            Skip the confirmation prompt for --publish.
+  --skip-tests     Pass --skip-tests to ./scripts/update (faster, not for releases).
+  -h, --help       This text.
+
+What it never does: edit CHANGELOG.md (write the entry yourself), deploy the relay, or
+restart a running bridge without ./scripts/update bridge.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    android|bridge|all) TARGET="$1"; shift ;;
+    --publish) PUBLISH=1; DRY_RUN=0; shift ;;
+    --yes) ASSUME_YES=1; shift ;;
+    --skip-tests) SKIP_TESTS="--skip-tests"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*)
+      echo "unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+    *)
+      if [[ -n "$VERSION" ]]; then
+        echo "unexpected extra argument: $1" >&2
+        exit 2
+      fi
+      VERSION="$1"
+      shift
+      ;;
+  esac
+done
+ASSUME_YES="${ASSUME_YES:-0}"
+
+require_clean() {
+  local dirty
+  dirty="$(git -C "$1" status --porcelain)"
+  if [[ -n "$dirty" ]]; then
+    echo "worktree not clean in $1 — commit or stash first:" >&2
+    echo "$dirty" >&2
+    exit 1
+  fi
+}
+
+current_version() {
+  python3 - "$GRADLE_FILE" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+code = re.search(r'versionCode\s*=\s*providers\.gradleProperty\("versionCode"\)[^\n]*?: (\d+)', src)
+name = re.search(r'versionName\s*=\s*providers\.gradleProperty\("versionName"\)[^\n]*?: "([^"]+)"', src)
+print(f"{code.group(1) if code else '?'} {name.group(1) if name else '?'}")
+PY
+}
+
+bump_version() {
+  local next_code="$1" next_name="$2"
+  python3 - "$GRADLE_FILE" "$next_code" "$next_name" <<'PY'
+import re, sys
+path, code, name = sys.argv[1], sys.argv[2], sys.argv[3]
+src = open(path).read()
+src, n1 = re.subn(
+    r'versionCode\s*=\s*providers\.gradleProperty\("versionCode"\)[^\n]*?: \d+',
+    f'versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: {code}',
+    src,
+)
+src, n2 = re.subn(
+    r'versionName\s*=\s*providers\.gradleProperty\("versionName"\)[^\n]*?: "[^"]+"',
+    f'versionName = providers.gradleProperty("versionName").orNull ?: "{name}"',
+    src,
+)
+if n1 != 1 or n2 != 1:
+    sys.exit("could not rewrite versionCode/versionName in build.gradle.kts")
+open(path, "w").write(src)
+PY
+}
+
+if [[ "$TARGET" == "bridge" ]]; then
+  echo "==> bridge release: ./scripts/update bridge $SKIP_TESTS"
+  if (( DRY_RUN )); then
+    echo "dry run: nothing executed. add --publish to run it."
+    exit 0
+  fi
+  # shellcheck disable=SC2086
+  "$REPO_ROOT/scripts/update" bridge $SKIP_TESTS
+  echo "bridge updated and restarted by ./scripts/update."
+  exit 0
+fi
+
+require_clean "$ANDROID_DIR"
+
+read -r CUR_CODE CUR_NAME <<<"$(current_version)"
+if [[ "$CUR_CODE" == "?" || "$CUR_NAME" == "?" ]]; then
+  echo "could not read the current version from $GRADLE_FILE" >&2
+  exit 1
+fi
+NEXT_CODE=$((CUR_CODE + 1))
+if [[ -n "$VERSION" ]]; then
+  NEXT_NAME="$VERSION"
+else
+  NEXT_NAME="$(python3 - "$CUR_NAME" <<'PY'
+import sys
+parts = sys.argv[1].split(".")
+while len(parts) < 3:
+    parts.append("0")
+parts = parts[:3]
+parts[2] = str(int(parts[2]) + 1)
+print(".".join(parts))
+PY
+)"
+fi
+if ! [[ "$NEXT_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "version must look like X.Y.Z, got: $NEXT_NAME" >&2
+  exit 2
+fi
+TAG="v$NEXT_NAME"
+if git -C "$ANDROID_DIR" rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+  echo "tag $TAG already exists in app/android — pass a higher version." >&2
+  exit 1
+fi
+
+echo "==> release plan"
+echo "    target      : $TARGET"
+echo "    versionCode : $CUR_CODE -> $NEXT_CODE"
+echo "    versionName : $CUR_NAME -> $NEXT_NAME"
+echo "    tag         : $TAG"
+echo "    build       : ./scripts/update android --release --no-install $SKIP_TESTS"
+echo "    stage       : $STAGE_DIR/sidekick-$TAG-arm64-v8a-release.apk (+ .sha256)"
+if (( PUBLISH )); then
+  echo "    publish     : commit bump, tag, gh release create $TAG ($ANDROID_REPO)"
+else
+  echo "    publish     : no (dry run — nothing written, nothing pushed)"
+fi
+echo
+echo "remember: CHANGELOG.md needs its [Unreleased] entry before you publish."
+
+if (( DRY_RUN )); then
+  exit 0
+fi
+
+if (( ! ASSUME_YES )); then
+  read -r -p "run the release above? [y/N] " reply
+  [[ "$reply" == "y" || "$reply" == "Y" ]] || exit 0
+fi
+
+bump_version "$NEXT_CODE" "$NEXT_NAME"
+echo "==> version written to app/build.gradle.kts"
+
+# shellcheck disable=SC2086
+"$REPO_ROOT/scripts/update" android --release --no-install $SKIP_TESTS
+
+APK="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
+[[ -f "$APK" ]] || { echo "APK missing: $APK" >&2; exit 1; }
+"$ANDROID_DIR/gradlew" -p "$ANDROID_DIR" --version >/dev/null 2>&1 || true
+if command -v apksigner >/dev/null 2>&1; then
+  apksigner verify --print-certs "$APK" | head -n 3
+else
+  echo "warning: apksigner not on PATH, signature not re-verified" >&2
+fi
+
+mkdir -p "$STAGE_DIR"
+ARTIFACT="$STAGE_DIR/sidekick-$TAG-arm64-v8a-release.apk"
+cp "$APK" "$ARTIFACT"
+( cd "$STAGE_DIR" && sha256sum "$(basename "$ARTIFACT")" > "$(basename "$ARTIFACT").sha256" )
+echo "==> staged $ARTIFACT"
+
+git -C "$ANDROID_DIR" add app/build.gradle.kts
+git -C "$ANDROID_DIR" commit -q -m "chore(release): $TAG"
+git -C "$ANDROID_DIR" tag -a "$TAG" -m "Sidekick Android $TAG"
+echo "==> committed and tagged $TAG in app/android"
+
+if command -v gh >/dev/null 2>&1; then
+  gh release create "$TAG" "$ARTIFACT" "$ARTIFACT.sha256" \
+    -R "$ANDROID_REPO" --title "Sidekick Android $TAG" \
+    --notes "See CHANGELOG.md in DDGRCF/sidekick.nvim for the full list."
+  echo "==> GitHub Release $TAG created"
+else
+  echo "gh CLI missing: tag is local only. push with:" >&2
+  echo "  git -C app/android push origin master && git -C app/android push origin $TAG" >&2
+fi
