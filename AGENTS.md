@@ -13,7 +13,7 @@
 ## Rules
 
 - Every change gets a `CHANGELOG.md` entry under a `## [Unreleased]` section at the top of the file (create it if missing), using `### Features` / `### Bug Fixes` / `### Docs` subheadings and a one-line bullet. Never rewrite released sections.
-- Every release bumps the Android version: increment `versionCode` (must strictly increase, or `adb install -r` rejects the build) and set a new `versionName` in `app/android/app/build.gradle.kts`, or pass `-PversionCode=<n> -PversionName=<x.y.z>`. A release tag or GitHub Release without a version bump is invalid — say so instead of publishing.
+- Every Android release goes through `./scripts/release <android|all> [X.Y.Z] --publish` so `versionCode` increments and `versionName` moves. `versionCode` must strictly increase or `adb install -r` rejects the build; never tag or publish a release whose version did not change.
 - NES gating goes through the `Config.nes.enabled` callback so users can opt out globally (`vim.g.sidekick_nes = false`) or per buffer (`vim.b[buf].sidekick_nes = false`).
 - New options belong in `lua/sidekick/config.lua` — docs are generated from it.
 - `doc/sidekick.nvim.txt` is derived, not authored: run `./scripts/docs` then `./scripts/vimdoc` in the same change that touches `README.md` or any `:Sidekick` method docstring. A stale vimdoc silently hides new commands from `:help`.
@@ -25,7 +25,7 @@
 ## Paths
 
 - Remote sync (phone ↔ relay ↔ bridge): read `app/docs/remote-sync-design.md` (master), `remote-sync-server.md` (Go), `remote-sync-android.md` (Kotlin) before touching `app/server` or `app/android`.
-- Release & update workflow (Android app / local bridge / `jdserver` relay): follow `app/docs/update-workflow.md` via `./scripts/update <relay|bridge|server|android|all>` (add `--release` for signed Android release APK). For a versioned release use `./scripts/release [android|bridge|all] [X.Y.Z]` — dry run by default, `--publish` bumps `versionCode`/`versionName`, builds, verifies the signature, tags and creates the GitHub Release.
+- Release & update workflow (Android app / local bridge / `jdserver` relay): follow `app/docs/update-workflow.md` via `./scripts/update <relay|bridge|server|android|all>` (add `--release` for signed Android release APK). Cut a versioned release with `./scripts/release` (dry run by default; `--publish` bumps the version, builds, verifies the signature, tags and creates the GitHub Release).
 - `skills/` – bridge media agent skills（发布用，安装 / 结构见 `skills/README.md`）· `.agents/skills/` – 本地开发 skills（agy-frontend / unslop / unslop-anything）
 - `lua/sidekick/nes/diff.lua` – diff core
 - `lua/sidekick/nes/init.lua` – NES orchestration
