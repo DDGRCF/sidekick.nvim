@@ -13,6 +13,7 @@
 ## Rules
 
 - Every change gets a `CHANGELOG.md` entry under a `## [Unreleased]` section at the top of the file (create it if missing), using `### Features` / `### Bug Fixes` / `### Docs` subheadings and a one-line bullet. Never rewrite released sections.
+- Every release bumps the Android version: increment `versionCode` (must strictly increase, or `adb install -r` rejects the build) and set a new `versionName` in `app/android/app/build.gradle.kts`, or pass `-PversionCode=<n> -PversionName=<x.y.z>`. A release tag or GitHub Release without a version bump is invalid — say so instead of publishing.
 - NES gating goes through the `Config.nes.enabled` callback so users can opt out globally (`vim.g.sidekick_nes = false`) or per buffer (`vim.b[buf].sidekick_nes = false`).
 - New options belong in `lua/sidekick/config.lua` — docs are generated from it.
 - `doc/sidekick.nvim.txt` is derived, not authored: run `./scripts/docs` then `./scripts/vimdoc` in the same change that touches `README.md` or any `:Sidekick` method docstring. A stale vimdoc silently hides new commands from `:help`.
