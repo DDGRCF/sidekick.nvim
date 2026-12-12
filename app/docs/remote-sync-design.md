@@ -261,6 +261,8 @@ bridge 原先把同一手机连接上的所有帧在 read loop 里串行处理�
 - `StartSession`：按目标 `(tool, cwd, resume_conv)` 保序（与幂等键对齐）；
 - `UploadMedia`：按 `upload_id` 保序（offset/data/eof 分片必须有序）；
 - Hello/ListSessions/GetMessages 等无 key 帧：完全并发。
+- 手机确认会话 ID 且本地无历史时，为消息订阅设置 `SubscribeRequest.initial_tail_limit=40`。RPC 运行时在同一把锁内截取最近一页并接续实时事件，旧消息由 `GetMessages` 向上翻页。游标非零、检测到缺口或待处理压缩事件时保留完整增量。字段默认为零，旧版客户端和服务端沿用完整回放。通知订阅仅入队状态和生命周期数据。
+- 手机通过现有连接发送 `ListSessionsRequest(quotas_only=true)` 时，Bridge 跳过会话枚举，仅返回 `tool_quotas`。旧 Bridge 会返回完整列表，手机在此路径只取额度。会话和新建面板可见时短间隔补取预热结果，随后每 45 秒查询一次，退到后台即停止。按工作站和工具名合并，较旧的 `updated_unix_ms` 不覆盖新值。
 
 处理器内嵌 panic recovery，异常以 Error 帧回应而不拖垮分发循环。
 

@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Features
+- RPC 首次进入会话仅回放最近一页，旧消息仍可上翻。重连从原游标补齐，工作站列表与聊天缓存只更新变化的记录。
+- 工作站简报先筛选再按变化读取内容，区分空闲和完成，重新绑定会话后不沿用旧进展。追问按需查证，消息分派保留确认。
+- Android 按内存预算缓存图片和文本，退后台缩减缓存，空闲时停止会话探测并释放唤醒锁。中继在线时暂停 ntfy 订阅。
+- 通知栏汇总各类会话状态，离线通知遵循提醒偏好，附件下载通知可回到来源会话。
+- Android 图片、视频、音频及文件选择支持一次添加多项，聊天文件支持跨来源勾选并按 URI 去重。
+- 下载成功后短暂显示文件名和「查看」，连续完成仅保留最近一条。底部面板集中提供打开、分享和另存为。
 - 下载记录仅显示可执行的批量操作，清理缓存保留等待另存的文件。工作站空列表仅保留一个新建入口。
 - 附件发送成功后才清理对应草稿。会话搜索和归档按当前筛选统计，文件查找排除行号并支持搜索带井号的源码。
 - 预览卡片点击内容放大，直接复制源码，附件全屏预览可查看下载进度。附件列表点整行打开，定位图标返回原消息。
@@ -22,6 +28,12 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Android 附件面板提前在后台准备图片和视频选择器，音频与文件直接打开系统多选。聊天文件按目录批量获取元数据并先显示首批结果，减少等待和重复点击。
+- Android 聊天按工作站和会话恢复上次阅读的消息及偏移。首次打开、原消息失效或上次停在底部时直接显示最新内容，历史补拉和待处理请求不再抢走阅读位置。
+- HTML 缩略图和全屏预览统一渐变背景绘制方式，全屏为单层不透明渐变增加底色，降低浅色文字遇到白底的风险。
+- 首次打开终端时并行订阅和同步历史，短暂缓冲首屏输出，自定义字体移到后台加载。
+- 会话和新建面板按时间合并额度，前台轻量补拉，Codex 回合结束后补查缺失的额度更新，其他提供额度的 Agent 可用新快照替换过期缓存。
+- Android 文件下载失败只在输入栏上方提示一次。工作区越界时提示原因并支持预填重发请求，停止无效重试。媒体交付指南补充临时文件导出步骤。
 - Build (`./scripts/update android` never reached Gradle): the advisory `detect.js` UI scanner exits 2 whenever it reports any finding, and under `set -e` that aborted the whole script right after the static checks — no `assembleDebug`/`assembleRelease` ran and a previously built APK silently looked like a fresh one. Its non-zero status is now tolerated.
 - Android (Workstation briefing refresh & cursors): honour `AiRefreshMode.FULL` by clearing cached `BriefingRow`s instead of returning stale lines, forward `digestMaxChars` into `buildBriefingLinePrompt`, track `errorCount` separately from `idleCount`, preserve `coveredMsgSeq` when an idle session hits `shortDigest`, propagate updated titles in `mergeBriefingRows`, and fold idle cache timestamps into the header metadata row.
 - Remote sync & Android (Terminal switch aborted the turn): switching between the terminal and the chat view is a process hand-over — RPC→TUI stops the agent runtime and TUI→RPC stops the mux owner — so flipping mid-turn silently discarded the running request, which read as the conversation being aborted for no reason. Both ends now refuse the switch while a turn is in flight (`isTurnInFlight` from the streaming draft/config or recent PTY output, `conversationBusy` on the bridge) and ask the user to retry once it finishes.

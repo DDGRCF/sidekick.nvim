@@ -213,10 +213,16 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
   token 401 → 先 refresh 再重连，refresh 也 401 → 登出回 login。
 - 重连：指数退避 1s→…→60s + 20% jitter；`CONNECTING/CONNECTED/OFFLINE` 状态
   `StateFlow` 暴露给 UI（顶栏连接点）。
-- 生命周期：App 前台 → `ForegroundService` 起 WSS 并持有 `WakeLock`（partial，定时释放）；
+- 生命周期：App 前台启动 `ForegroundService` 和 WSS。仅连接正常且存在执行中的会话时持有部分唤醒锁，每段连续工作最多 30 分钟，全部空闲、等待用户或断网即释放。
   退后台 → service 保留但允许系统回收 → WorkManager `NetworkType.CONNECTED` 约束下
   周期重连窗口（v1 只保证前台体验，后台推送 §10）。
 - `presence` 与 `Input`/`Keys` 走当前活跃 WSS；会话切换时 `UnsubscribeRequest`。
+
+### 后台资源与通知
+
+- 工作站上线仅刷新对应工作站，连接中断时暂停周期发现。ntfy 随中继状态切换，收到消息后保存游标。在线和离线的完成、审批、异常提醒共用偏好，离线载荷不含回合耗时，最短耗时筛选只适用于在线完成事件。
+- 一条常驻通知汇总待审批、待回答、异常和运行中会话，点按进入优先会话。自动载入媒体不发布下载通知，主动下载每秒最多更新一次系统通知。
+- 图片缓存上限为堆的十分之一，限制在 4 至 32 MiB。消息解析、Markdown 和代码高亮按文本长度估算成本。界面隐藏时收缩缓存，内存紧张时清空渲染缓存。后台仍持久化消息，停止展示后暂停聊天分组与附件索引计算。
 
 ## 9. 测试与验收
 
