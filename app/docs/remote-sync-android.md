@@ -164,12 +164,14 @@ App → Custom Tab: GET /auth/github/start?redirect_uri=sidekick://auth/callback
 - `text` 渲染增强 Markdown（类 ChatGPT 移动端字号：正文 `16sp/26sp`、标题 `21/19/17sp`、行内代码 `14sp`、代码块 `13.5sp/20sp`；支持表格 / 语法高亮 / 引用块 / 分割线 / 加粗 / 列表）；
 - `thinking`、`tool_call`/`tool_result` 采用轻量无边框内联折叠条，点开才展开等宽 JSON/输出；
 - `media` 媒体卡片：支持真实 PNG/JPEG/WebP 缩略图预览与全屏双指缩放灯箱（自动触发 `GetMediaRequest` 拉取并校验原图）、视频封面与全屏 `VideoView` 播放弹窗（点击后加密拉取并播放）、内联 `MediaPlayer` 音频波形与进度播放条，以及底部图片/视频/音频选择后分块加密上传（`UploadMediaRequest` ≤ 16 MiB）并以 `@rel_path` 发送给会话；
-- **工作区面板「文件」tab（只读目录浏览）**：顶部「改动/分支」胶囊打开的工作区面板新增第三个 tab `文件`（顺序 `变更 Diff` | `文件` | `Neovim`，另两个 tab 行为不变）。用 `ListDirRequest` 逐级浏览会话工作区：面包屑每段可点、目录在前文件在后、当前目录内本地过滤（不发 RPC）、单目录 1000 项上限提示、系统返回键先回上一级（到根目录才关面板）、按会话记住上次停留目录；点文件用 `ReadFileRequest` 分页读取（`limit=0` 即 bridge 默认 256 KiB，`!eof` 时底部「加载更多」按 `next_offset` 续读）。查看器为全屏 Dialog：文本 = 等宽 + 行号 + 横向滚动 + 复制按钮 + `dev.snipme:highlights-jvm` 语法高亮（18 种语言，扩展名不支持或文本 > 200 KiB 时退化为纯等宽，高亮在 `Dispatchers.Default` 上算）；图片（png/jpg/jpeg/webp/gif）按 1 MiB 分块拉整文件后解码预览（降采样到 2048）；其余 `is_binary` 文件显示「无法预览二进制文件」+ 大小；`truncated` 提示「文件超过 2 MiB，仅显示前 2 MiB」。全程只读，没有写 / 下载 / 分享。
+- **工作区面板「文件」tab（只读目录浏览）**：顶部「改动/分支」胶囊打开的工作区面板新增第三个 tab `文件`（顺序 `变更 Diff` | `文件` | `Neovim`，另两个 tab 行为不变）。用 `ListDirRequest` 逐级浏览会话工作区：面包屑每段可点、目录在前文件在后、当前目录内本地过滤（不发 RPC）、单目录 1000 项上限提示、系统返回键先回上一级（到根目录才关面板）、按会话记住上次停留目录；点文件用 `ReadFileRequest` 分页读取（`limit=0` 即 bridge 默认 256 KiB，`!eof` 时底部「加载更多」按 `next_offset` 续读）。查看器为全屏 Dialog：文本 = 等宽 + 行号 + 横向滚动 + 复制按钮 + `dev.snipme:highlights-jvm` 语法高亮（18 种语言，扩展名不支持或文本 > 200 KiB 时退化为纯等宽，高亮在 `Dispatchers.Default` 上算）；图片（png/jpg/jpeg/webp/gif）按 1 MiB 分块拉整文件后解码预览（降采样到 2048）；其余 `is_binary` 文件显示「无法预览二进制文件」+ 大小；`truncated` 提示「文件超过 2 MiB，仅显示前 2 MiB」。手机仅从主机读取文件。完整下载使用独立的分片请求，最多 512 MiB，每片不超过 1 MiB，遇到旧主机截断时提示升级。
+- **下载和预览**。在会话更多菜单中打开下载中心。主动下载采用应用级队列，最多并发三项，进程重启后未完成的任务可手动继续。有 SHA-256 的媒体可复用校验前的分片，工作区文件重新读取。Android 10 及以上通过 MediaStore 发布到各类公共目录下的 Sidekick 文件夹，旧系统用系统文件选择器保存。公共文件独立于缓存清理。
+- **文档**。聊天中的 HTML 和 SVG 缩略图高度为 208dp，串行生成，使用像素预算缓存。点击后打开离线预览，可切换源码或直接复制。Markdown 使用原生排版。
 - **模型与思考强度的默认配置**：会话设置面板「模型与思考控制」标题右侧提供 `设为默认` / `更新默认` / `已默认` 按钮，不附加说明小字。`设为默认` 直接保存当前可见组合；`更新默认` 弹出当前/默认对比，可「更新为当前」或「取消默认」；`已默认` 点开后确认取消。默认按 tool 分开，读取/保存/取消走 `GetAgentDefault` / `SetAgentDefault` / `ClearAgentDefault`，bridge 在新会话握手后套用，恢复旧会话不套用。
 - **同机 Agent 工作移交（Handover）**：会话顶部更多菜单提供 `"移交给其他 Agent"`，弹出面板支持选择同机其他 Agent（自动新建同目录会话）或注入到同机另一运行中会话，默认仅发送来源 Agent / Session ID / 工作区元信息与用户输入的交接说明（附带最近对话/终端上下文作为默认关闭的可选项），通过 `HandoverSessionRequest` 交接并直接切换进入目标 Agent 会话；
 - **旁白追问独立浮层（`BtwBottomSheet` + `BtwQuery` RPC）**：`/btw` 不再寄生在主聊天流中。可通过主输入框输入 `/btw [问题]`（最高优先级拦截，先于待处理审批/提问卡片执行且兼容带引用正文）、`/` 补全选择 `btw`、长按任意回复/消息点 `"旁白追问 (/btw)"`、审批/提问卡片右上角 `"旁白"` 快捷按钮以及顶栏更多菜单随时拉起可展开的 `BtwBottomSheet`；支持附带引用上下文、多轮旁白追问、取消、失败重试与一键复制，且无论会话是否运行、是否挂着审批或提问卡、或是 PTY/历史会话均可正常作答；
 - **上下文压缩系统分隔条与专项命令处理**：`/compact [focus]`、高占用提醒条与设置页「压缩」统一走 `CompactSessionRequest`；时间线对 `UiPart.SystemEvent` 渲染居中的 `SystemEventDividerRow`（`compact_started` 转圈 → 原地更新为 `compact_completed` token 对比或 `compact_failed` 错误提示），压缩进行中自动抑制伪造的 `"思考中…"` 流式草稿；`/context` 命令则直接打开会话设置与用量面板，不再当普通文本发给模型；
-- 底部 sticky "回到底部" 悬浮按钮，未上翻或主动发送时自动滚底；`reset` 事件 → 清空该 conv 的 Room 缓存 + `after_seq=0` 重拉 + 顶部 toast "历史已刷新"。
+- 底部 sticky "回到底部" 悬浮按钮，未上翻或主动发送时自动滚底；遇到 `reset` 时先从 `after_seq=0` 获取最新页，成功后再在 Room 事务中替换旧记录。增量历史按游标补齐，收到迟到响应时检查最新消息的编号和内容。普通增量页只在发生冲突时补缺，重置页冲突时保留本地记录并重新同步。
 
 **Terminal 视图（已移除，保留 PTY 直通兜底）**：独立全屏 Terminal tab 已删除，统一为 Chat 单视图。
   `STREAM_SCREEN`/`core/ansi` 仍保留在协议与 core 层，用途收窄为：
@@ -263,3 +265,9 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
 - 切回聊天时用量徽标（`Ctx N%`）可能短暂为空：`config_updated` 是无重放的推送，bridge 的用量刷新
   在 goroutine 里跑，推送可能早于订阅建立。App 侧对「完全没有 config」的会话做 3 次有界回读
   （700/1500/1500ms，`shouldBackfillUsage` 判定），已带 model 的快照会话不轮询。
+
+### 聊天历史自动补齐
+
+- 进入会话时先显示 Room 缓存，后台按序号增量拉取。无缓存时请求最新一页，首次请求返回后建立实时订阅，不等待后续重试。
+- 会话标识尚未解析时刷新会话列表，绑定后再拉消息。断网时等待连接，失败后间隔 600 毫秒、2 秒、6 秒重试。回前台和重连复用正在执行的检查。
+- 离开页面会取消检查。重新进入相同会话时若监听已取消则重新建立。已有消息时不插入同步进度条，空会话保留加载状态。

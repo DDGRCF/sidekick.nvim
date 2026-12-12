@@ -3,6 +3,16 @@
 ## [Unreleased]
 
 ### Features
+- 下载记录仅显示可执行的批量操作，清理缓存保留等待另存的文件。工作站空列表仅保留一个新建入口。
+- 附件发送成功后才清理对应草稿。会话搜索和归档按当前筛选统计，文件查找排除行号并支持搜索带井号的源码。
+- 预览卡片点击内容放大，直接复制源码，附件全屏预览可查看下载进度。附件列表点整行打开，定位图标返回原消息。
+- 聊天进入、重连和返回前台时自动增量同步，离线等待连接，失败自动重试。移除手动同步入口和已有消息上方的进度条。
+- Android 会话菜单将下载记录合并到「附件」，保留当前会话附件数。更多操作菜单从三点按钮下方展开，高度不足时内部滚动。移除会话菜单的停止项，输入栏仍可中断当前回复。
+- 聊天中的普通 file:// 链接点击后直接下载，不再跳转历史同名卡片。Bridge 不再将普通音视频和图片链接自动转成卡片，显式发送仍保留卡片。
+- Android 聊天图片的文件名和大小合并到图内底栏，保存统一收进三点菜单。安装包使用 Android 图标，回到底部按钮居中，已显示卡片的本地附件不再重复显示图片占位。
+- Android 下载中心支持跨会话排队、暂停、重试、另存为和历史筛选。工作区完整下载上限提高到 512 MiB，预览仍限制在 2 MiB。
+- 聊天中的 HTML、SVG 和 Markdown 附件支持限高预览、全屏查看、源码切换和复制。PDF 附件支持按页预览和缩放。新增会话搜索、置顶、归档、附件筛选、上传进度和缓存管理。
+- Android 消息同步采用有序推送、固定窗口批量写入、前台订阅重试和分页补拉，历史替换使用事务并校验请求期间的尾部变化。
 - Android (BTW sheet redesign): streamline `BtwBottomSheet` into a single-row header (`旁白 · Tool [count]`), embed turn quotes inside user bubbles, replace nested answer cards with a frameless primary accent-rail reading stream, swap the composer send button into an in-place stop button with an elapsed thinking indicator while busy, and add a `填入主框` action that inserts the BTW answer back into the main chat composer.
 - Android (UI copy & structural polish): replace explanatory prose across handover, attachment picker, command/file empty states, offline push, local AI settings, and BTW sheets with compact visual affordances — flow connectors, context tags, encryption pills, direct action chips, info dialogs, and action-row subtitles.
 - Android (Quoted replies): render a reply's quote as its own card inside the user bubble instead of an inline `> [author]: …` markdown line. The excerpt, author and long-press copy now come from the parsed quote, and a hand-typed blockquote (no blank line after the `>` line) is left alone.

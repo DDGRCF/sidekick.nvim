@@ -231,7 +231,7 @@ bridge 侧调 `remote.lua --cleanup <sid>`（`Util.del_state`）回滚。
 - 根目录由 `resolveSessionOrWorkspace` 解析（优先会话 cwd，其次 allow-listed workspace），`rel_path` 必须相对；空串 = 根目录。
 - 路径一律先 `EvalSymlinks` 再用 `isSubpath` 校验，`..`、绝对路径、越界软链一律拒绝（`INVALID_ARGUMENT` / `FORBIDDEN` / `NOT_FOUND`）。**指向工作区外部的符号链接条目直接从列表里省略**，不泄露目标元数据。
 - 列表顺序：目录在前、文件在后，各自按名称不区分大小写排序；单目录 1000 项上限，超出 `truncated = true`。
-- 读文件：只读普通文件；`limit` 传 0 = 256 KiB，单块上限 1 MiB；单文件可读上限 2 MiB，超出时 `truncated = true` 且数据停在 2 MiB（`offset` 已到上限时直接回 `eof`）；`is_binary` = 文件头 8 KiB 含 NUL。
+- 读文件：只读普通文件；`limit` 传 0 = 256 KiB，单块上限 1 MiB；预览上限 2 MiB，显式完整下载（`limit >= 1 << 30`）上限 512 MiB，仍按 1 MiB 分页，超出对应上限时 `truncated = true` 且数据停在该上限（`offset` 已到上限时直接回 `eof`）；`is_binary` = 文件头 8 KiB 含 NUL。
 - 只读，不写、不删；relay 不解析 L3，无需改动。这不扩大权限面——手机本来就能驱动 agent 在工作区里执行命令。
 
 ### 3.8 旁白追问（`BtwQuery`）与上下文压缩（`CompactSession` / `SystemEventPart`）
