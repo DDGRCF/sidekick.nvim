@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Features
+- Neovim 统一选择本地、后台、App 和历史会话，支持按目录、项目或所选记录分批恢复。普通终端分离时隐藏面板并保留进程。
+- App 和 Neovim 可通过本机 Bridge 共享实时对话，确认后发送或接管空闲会话。移交前检查编辑器能力，启动失败时尝试恢复原对话。
 - RPC 首次进入会话仅回放最近一页，旧消息仍可上翻。重连从原游标补齐，工作站列表与聊天缓存只更新变化的记录。
 - 工作站简报先筛选再按变化读取内容，区分空闲和完成，重新绑定会话后不沿用旧进展。追问按需查证，消息分派保留确认。
 - Android 按内存预算缓存图片和文本，退后台缩减缓存，空闲时停止会话探测并释放唤醒锁。中继在线时暂停 ntfy 订阅。
@@ -28,6 +30,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Android 工作站全局简报按行流式显示生成和增量更新，跨批保留已完成内容，追问即时显示工具进度。手动滚动时暂停跟随。
 - Android 附件面板提前在后台准备图片和视频选择器，音频与文件直接打开系统多选。聊天文件按目录批量获取元数据并先显示首批结果，减少等待和重复点击。
 - Android 聊天按工作站和会话恢复上次阅读的消息及偏移。首次打开、原消息失效或上次停在底部时直接显示最新内容，历史补拉和待处理请求不再抢走阅读位置。
 - HTML 缩略图和全屏预览统一渐变背景绘制方式，全屏为单层不透明渐变增加底色，降低浅色文字遇到白底的风险。

@@ -74,6 +74,8 @@ local defaults = {
       -- Restore saved agents automatically on startup.
       autorestore = false,
       restore_tabpages = true,
+      -- Limit concurrent native resume verification during startup and command restores.
+      restore_concurrency = 2,
       resume_timeout_ms = 15000,
     },
     agent_picker = {
@@ -399,6 +401,7 @@ function M.setup(opts)
     M.validate("cli.agent_picker.preview_lines", "number")
     M.validate("cli.agent_picker.preview_bytes", "number")
     M.validate("cli.workspace.resume_timeout_ms", "number")
+    M.validate("cli.workspace.restore_concurrency", "number")
     M.validate("cli.mux.backend", { "tmux", "zellij" })
     M.validate("cli.mux.create", { "terminal", "window", "split" })
     if M.cli.scrollback and type(M.cli.scrollback) == "table" then

@@ -135,7 +135,7 @@ function M.select(opts)
   local cwd = Session.cwd({ cwd = opts.cwd })
   if
     not opts.cb
-    and require("sidekick.cli.workspace").has_saved_agents()
+    and require("sidekick.cli.workspace").has_saved_agents(cwd)
     and #require("sidekick.cli.panel").picker_items() == 0
   then
     return require("sidekick.cli.agent_picker").open({}, { cwd = cwd })
@@ -248,7 +248,13 @@ function M.attach(opts)
   opts = opts or {}
   local id = type(opts) == "string" and opts or opts.id
   if not id or id == "" then
-    return require("sidekick.cli.panel").pick({})
+    return require("sidekick.cli.session_picker").pick(opts)
+  end
+  local local_terminal = attached_terminal(id)
+  if local_terminal and local_terminal:is_running() then
+    local_terminal:show()
+    local_terminal:focus()
+    return State.get_state(local_terminal)
   end
   -- Discovery walks every pane's process tree and reads state files; a
   -- transient failure must surface as a message, not as a raw Lua error in
@@ -280,15 +286,22 @@ function M.attach(opts)
   for _, session in ipairs(sessions) do
     names[#names + 1] = session.id
   end
-  Util.warn(("No live session matches `%s`. Live sessions: %s"):format(id, table.concat(names, ", ")))
+  require("sidekick.cli.rpc").request({ cmd = "rpc_list" }, function(res)
+    for _, s in ipairs(res and res.sessions or {}) do
+      if s.id == id then
+        return require("sidekick.cli.rpc").open(s)
+      end
+    end
+    Util.warn(("No live session matches `%s`. Live sessions: %s"):format(id, table.concat(names, ", ")))
+  end)
 end
 
 --- Detach a session from this editor without stopping the agent.
 ---
 --- For a mux-backed session this drops the nvim client and the agent keeps
 --- running in the background (reattach with `:Sidekick cli attach`). For a
---- plain terminal session there is no background process to keep, so this
---- behaves like `close` and the agent stops.
+--- plain terminal this hides the panel while Neovim stays open. An App
+--- view disconnects without stopping the RPC process.
 ---
 --- ```vim
 --- :Sidekick cli detach            " detach the active agent
@@ -297,28 +310,32 @@ end
 ---@param opts? {id?:string, cwd?:string}
 function M.detach(opts)
   opts = type(opts) == "string" and { id = opts } or opts or {}
+  if require("sidekick.cli.rpc").detach(opts.id) then
+    return
+  end
+  local function detach(t)
+    local backend = t.mux_backend or t.backend
+    if not backend or backend == "terminal" then
+      t:hide()
+      Util.info("Terminal hidden · keep Neovim open to keep the agent running")
+    else
+      t:close()
+      Util.info(("Detached from `%s` — it keeps running"):format(t.tool.name))
+    end
+  end
   if opts.id then
-    local terminal = attached_terminal(opts.id)
-    if terminal then
-      -- Regular terminals are not tracked in Session._attached (only
-      -- mux-attached clients are), so go through close directly: for a
-      -- mux-backed terminal that detaches the client and the agent survives;
-      -- for a plain terminal the process necessarily dies with it.
-      local backend = terminal.mux_backend or terminal.backend
-      terminal:close()
-      if backend and backend ~= "terminal" then
-        Util.info(
-          ("Detached from `%s` — it keeps running; reattach with `:Sidekick cli attach`"):format(terminal.tool.name)
-        )
-      else
-        Util.info(("Closed `%s`"):format(terminal.tool.name))
-      end
-      return
+    local t = attached_terminal(opts.id)
+    if t then
+      return detach(t)
     end
     return Util.warn(("No attached session matches `%s`"):format(opts.id))
   end
-  State.with(State.detach, {
-    filter = Util.merge(opts.filter, { terminal = true }),
+  State.with(function(state)
+    if state.terminal then
+      detach(state.terminal)
+    end
+  end, {
+    filter = Util.merge(opts.filter, { terminal = true, attached = true }),
   })
 end
 
@@ -401,52 +418,44 @@ function M.kill(opts)
   end)
 end
 
---- List every session sidekick knows about: attached, detached (live in the
---- mux server), with the id `:Sidekick cli attach/detach/kill` accept.
+--- Pick a live, detached, App or saved session. Use `--project` to limit
+--- the list to the current Git project. App views start read-only. Use
+--- `i` to share input, `t` to take over an idle conversation, or `q` to detach.
 ---@param opts? {cwd?:string}
 function M.sessions(opts)
-  opts = opts or {}
-  local cwd = Session.cwd({ cwd = opts.cwd })
-  local Terminal = require("sidekick.cli.terminal")
-  local lines = { ("Sessions (cwd: %s)"):format(vim.fn.fnamemodify(cwd, ":~")) }
-  -- Terminal ids ("terminal: <sid>") and discovered session ids ("tmux <pid>")
-  -- live in different spaces; the instance id is the shared identity.
-  local attached = {} ---@type table<string,boolean>
-  for _, t in pairs(Terminal.terminals) do
-    if not t.closed then
-      lines[#lines + 1] = ("  attached   %-24s %s"):format(t.id, t.tool.name)
-      if t.instance_id then
-        attached[t.instance_id] = true
-      end
-    end
-  end
-  local found = Session.sessions({ refresh = true })
-  for _, session in ipairs(found) do
-    if not attached[session.instance_id] then
-      lines[#lines + 1] = ("  detached   %-24s %s"):format(session.id, session.tool and session.tool.name or "?")
-    end
-  end
-  if #lines == 1 then
-    lines[#lines + 1] = "  (no live sessions)"
-  end
-  Util.info(lines)
-  return found
+  return require("sidekick.cli.session_picker").pick(opts)
 end
 
 --- Save or restore persistent agent conversations and panel layout.
---- Restore is scoped to agents whose working directory exactly matches the
---- current directory; agents from other directories remain saved.
+--- Restore defaults to the current directory. Pass a directory, `--project`
+--- (Git root and descendants) or `--all`. Use `select` to choose sessions.
+--- Clear affects saved layout records only, not provider transcripts.
 ---
 --- ```vim
 --- :Sidekick cli workspace save
+--- :Sidekick cli workspace list
+--- :Sidekick cli workspace history
+--- :Sidekick cli workspace select
 --- :Sidekick cli workspace restore
+--- :Sidekick cli workspace restore --project
+--- :Sidekick cli workspace restore /path/to/project
 --- :Sidekick cli workspace status
 --- :Sidekick cli workspace clear
 --- ```
----@param action "save"|"restore"|"status"|"clear"
-function M.workspace(action)
+---@param action "save"|"restore"|"status"|"clear"|"list"|"select"|"history"
+---@param opts? {cwd?:string,scope?:string}
+function M.workspace(action, opts)
+  if action == "select" then
+    return require("sidekick.cli.session_picker").pick(opts)
+  end
+  if action == "list" then
+    return require("sidekick.cli.session_picker").directories()
+  end
+  if action == "history" then
+    return require("sidekick.cli.session_picker").history(opts)
+  end
   local Workspace = require("sidekick.cli.workspace")
-  return assert(Workspace[action], "Unknown workspace action: " .. tostring(action))()
+  return assert(Workspace[action], "Unknown workspace action: " .. tostring(action))(opts)
 end
 
 --- Select the next agent tab.

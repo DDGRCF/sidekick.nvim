@@ -282,7 +282,7 @@ function M.set_state(key, value)
 end
 
 ---@return {key:string,data:table,mtime:integer}[]
-function M.list_state()
+function M.list_state(filter)
   local ret = {}
   local scan = vim.uv.fs_scandir(state_dir)
   if not scan then
@@ -293,7 +293,7 @@ function M.list_state()
     if not name then
       break
     end
-    if name:sub(-5) == ".json" then
+    if name:sub(-5) == ".json" and (not filter or filter(name:sub(1, -6))) then
       local path = state_dir .. "/" .. name
       local stat = vim.uv.fs_stat(path)
       local f = io.open(path, "r")

@@ -126,14 +126,23 @@ M.commands = {
       save = function()
         require("sidekick.cli").workspace("save")
       end,
-      restore = function()
-        require("sidekick.cli").workspace("restore")
+      history = function(opts)
+        require("sidekick.cli.session_picker").history(opts)
+      end,
+      list = function()
+        require("sidekick.cli.session_picker").directories()
+      end,
+      select = function(opts)
+        require("sidekick.cli.session_picker").pick(opts)
+      end,
+      restore = function(opts)
+        require("sidekick.cli.workspace").start_restore(opts)
       end,
       status = function()
         require("sidekick.cli").workspace("status")
       end,
-      clear = function()
-        require("sidekick.cli").workspace("clear")
+      clear = function(opts)
+        require("sidekick.cli.workspace").clear(opts or {})
       end,
     },
   },
@@ -205,6 +214,27 @@ function M.parse(str, opts)
       end
       return cmd, args
     end
+    local workspace = M.commands.cli.workspace
+    if
+      workspace
+      and (cmd == workspace.history or cmd == workspace.restore or cmd == workspace.select or cmd == workspace.clear or cmd == M.commands.cli.sessions)
+      and parts[1]
+      and not parts[1]:match("^%a+=")
+    then
+      local path = vim.trim(table.concat(parts, " "))
+      if cmd ~= workspace.history and (path == "--all" or path == "--project") then
+        return cmd, { scope = path:sub(3) }
+      end
+      if path:sub(1, 2) == "--" then
+        return function()
+          Util.warn("Unknown scope: " .. path)
+        end, {}
+      end
+      if path ~= "" then
+        path = path:gsub("^~/", vim.uv.os_homedir() .. "/"):gsub("\\ ", " ")
+        return cmd, { cwd = path }
+      end
+    end
     -- attach/detach/kill take a bare positional session id (and ids like
     -- `tmux 1057011` contain spaces, which the Lua-expression argparser cannot
     -- read back), so the first word is the id and the rest are key=value args.
@@ -236,6 +266,15 @@ end
 ---@param line string
 function M.complete(line)
   line = line:gsub("^%s*Sidekick%s+", "")
+  local action, path = line:match("^cli%s+workspace%s+(%a+)%s+(.*)$")
+  if action == "restore" or action == "select" or action == "clear" or action == "history" then
+    if path:sub(1, 1) == "-" and action ~= "history" then
+      return vim.tbl_filter(function(flag)
+        return vim.startswith(flag, path)
+      end, { "--project", "--all" })
+    end
+    return vim.fn.getcompletion(path, "dir")
+  end
   local tool = line:match("^cli%s+new%s+([^%s=]*)$")
   if tool then
     return vim.tbl_filter(function(name)

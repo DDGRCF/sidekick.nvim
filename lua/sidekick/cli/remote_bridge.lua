@@ -268,6 +268,29 @@ local function focus_existing_tab(sess)
   end
 end
 
+-- The original writer still owns its lock during the capability check.
+function M.can_resume(opts)
+  local tool = Config.tools()[opts.tool]
+  local saved = {
+    tool = opts.tool,
+    cwd = opts.cwd,
+    conversation = {
+      id = opts.conversation_id,
+      provider = opts.tool,
+      resumable = true,
+    },
+  }
+  if
+    not tool
+    or vim.fn.executable(tool.cmd[1]) ~= 1
+    or vim.fn.isdirectory(opts.cwd) ~= 1
+    or not Resume.command(tool, saved)
+  then
+    return { ok = false, error = "Exact resume unavailable" }
+  end
+  return { ok = true }
+end
+
 ---@param opts? {tool?:string,cwd?:string,conversation_id?:string,sid?:string,title?:string,focus?:boolean}
 ---@return table
 function M.open_conversation(opts)
@@ -328,7 +351,12 @@ function M.open_conversation(opts)
         if
           conv_matches(s)
           or conv_matches(s.parent)
-          or (opts.sid and (s.id == opts.sid or (s.parent and s.parent.id == opts.sid)))
+          or (
+            not s.conversation
+            and not (s.parent and s.parent.conversation)
+            and opts.sid
+            and (s.id == opts.sid or (s.parent and s.parent.id == opts.sid))
+          )
         then
           vim.schedule(function()
             focus_existing_tab(s)
@@ -387,18 +415,18 @@ function M.open_conversation(opts)
       return { ok = false, error = pre_reason .. ": " .. msg }
     end
 
+    local cmd, res_mode = Resume.command(tool, saved)
+    if res_mode ~= "exact" or type(cmd) ~= "table" or #cmd == 0 then
+      return { ok = false, error = "No exact resume command for " .. tool.name }
+    end
     local entry = { started = vim.uv.now() }
     M._opening[opening_key] = entry
-    vim.schedule(function()
-      local cmd, res_mode = Resume.command(tool, saved)
+    local ok, err = pcall(function()
       local env = Resume.env(tool, saved)
-      local effective_tool = tool
-      if res_mode == "exact" and type(cmd) == "table" and #cmd > 0 then
-        effective_tool = tool:clone({
-          cmd = cmd,
-          env = type(env) == "table" and vim.tbl_extend("force", vim.deepcopy(tool.env or {}), env) or tool.env,
-        })
-      end
+      local effective_tool = tool:clone({
+        cmd = cmd,
+        env = type(env) == "table" and vim.tbl_extend("force", vim.deepcopy(tool.env or {}), env) or tool.env,
+      })
       local sess = Session.new({
         tool = effective_tool,
         cwd = cwd,
@@ -412,8 +440,16 @@ function M.open_conversation(opts)
           M._opening[opening_key] = nil
         end
       end, 10000)
-      State.attach(State.get_state(sess), { show = true, focus = should_focus, cwd = cwd })
+      local state = State.attach(State.get_state(sess), { show = true, focus = should_focus, cwd = cwd })
+      if state and state.terminal and not state.terminal:is_running() then
+        state.terminal:close()
+        error("Native terminal failed to start")
+      end
     end)
+    if not ok then
+      M._opening[opening_key] = nil
+      return { ok = false, error = tostring(err) }
+    end
     return { ok = true, mode = mode, cwd = cwd }
   end
 

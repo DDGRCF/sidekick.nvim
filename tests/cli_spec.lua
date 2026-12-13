@@ -150,7 +150,7 @@ describe("cli routing", function()
     Util.set_state("cli-workspace", {
       version = 1,
       saved_at = os.time(),
-      agents = { { id = "saved-agent" } },
+      agents = { { id = "saved-agent", cwd = "/tmp/resumable-project" } },
       panels = {},
     })
     Panel.picker_items = function()
@@ -222,6 +222,10 @@ describe("cli routing", function()
     local original_schedule = vim.schedule
     local original_after_restore = Workspace.after_restore
     local scheduled
+    local original_has = Workspace.has_saved_agents
+    Workspace.has_saved_agents = function()
+      return false
+    end
     local selecting = false
     local attached = false
     local state = {
@@ -261,6 +265,7 @@ describe("cli routing", function()
     vim.ui.select = original_select
     vim.schedule = original_schedule
     Workspace.after_restore = original_after_restore
+    Workspace.has_saved_agents = original_has
     assert.is_true(attached)
   end)
 

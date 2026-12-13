@@ -201,6 +201,22 @@ describe("background agent sessions", function()
   end)
 
   describe("detach", function()
+    it("hides a plain terminal without stopping the task", function()
+      local hidden = false
+      Terminal.terminals.plain = {
+        id = "plain",
+        backend = "terminal",
+        hide = function()
+          hidden = true
+        end,
+        close = function()
+          error("unexpected stop")
+        end,
+      }
+      Cli.detach("plain")
+      assert.is_true(hidden)
+    end)
+
     it("resolves an attached terminal by its recorded session name", function()
       local closed
       local terminal = {

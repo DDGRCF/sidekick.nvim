@@ -185,6 +185,25 @@ describe("cli remote_bridge", function()
       assert.are.equal(0, calls.new)
     end)
 
+    it("refuses to launch a fresh process without an exact resume command", function()
+      Resume.command = function()
+        return nil, "unsupported"
+      end
+      local res = RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv" })
+      assert.is_false(res.ok)
+      assert.are.equal(0, calls.new)
+    end)
+
+    it("reports an immediate launch failure to the caller", function()
+      State.attach = function()
+        error("launch failed")
+      end
+      local res = RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv" })
+      assert.is_false(res.ok)
+      assert.is_truthy(res.error:find("launch failed", 1, true))
+      assert.is_nil(next(RemoteBridge._opening))
+    end)
+
     it("spawns a resume when no live process matches the conversation", function()
       local mux_sess = { id = "tmux 1", tool = { name = "codex" }, conversation = { id = "conv-2" } }
       Session.sessions = function()

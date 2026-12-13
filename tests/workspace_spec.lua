@@ -26,6 +26,7 @@ describe("cli workspace", function()
   local tab_id
 
   before_each(function()
+    Workspace.owned = {}
     saved_workspace = Util.get_state("cli-workspace")
     session_sessions = Session.sessions
     executable = vim.fn.executable
@@ -95,6 +96,81 @@ describe("cli workspace", function()
       },
     }
   end
+
+  it("retains unopened workspaces across save and clears only the requested directory", function()
+    local current = Session.cwd({})
+    local other = vim.fn.tempname()
+    local state = { version = 1, agents = {}, panels = {} }
+    for i, cwd in ipairs({ current, other }) do
+      local key = "agent" .. i
+      table.insert(state.agents, { key = key, instance_id = key, cwd = cwd, tool = "codex", backend = "terminal" })
+      table.insert(state.panels, { tab = { id = key, cwd = cwd }, order = { key }, pinned = { [key] = true } })
+    end
+    Util.set_state("cli-workspace", state)
+    Workspace.save({ silent = true })
+    assert.are.equal(1, #Workspace.candidates({ cwd = other }))
+    Workspace.clear({ cwd = other })
+    assert.are.equal(0, #Workspace.candidates({ cwd = other }))
+    assert.are.equal(1, #Workspace.candidates({ cwd = current }))
+    assert.is_false(Workspace.has_saved_agents(other))
+  end)
+
+  it("yields between selected resumes and releases deferred actions", function()
+    local cwd = Session.cwd({})
+    local first = persisted_record("codex", cwd, "app00001", "first", nil, 3)
+    local second = persisted_record("codex", cwd, "app00002", "second", nil, 2)
+    local skipped = persisted_record("codex", cwd, "app00003", "skip", nil, 1)
+    Util.list_state = function()
+      return { first, second, skipped }
+    end
+    Session.sessions = function()
+      return {}
+    end
+    local seen = {}
+    vim.fn.executable = function(cmd)
+      return cmd == "codex" and 1 or executable(cmd)
+    end
+    Resume.preflight = function(_, agent)
+      table.insert(seen, agent.conversation.id)
+      return false, "active_writer"
+    end
+    Util.del_state("cli-workspace")
+    Workspace.start_restore({ keys = { [first.key] = true, [second.key] = true }, silent = true })
+    local done = false
+    assert.is_true(Workspace.after_restore(function()
+      done = true
+    end))
+    assert.is_true(vim.wait(1200, function()
+      return done
+    end))
+    assert.are.same({ "first", "second" }, seen)
+    assert.is_false(Workspace.restoring)
+  end)
+
+  it("honors a live App writer when the same conversation also has a saved panel", function()
+    local cwd = Session.cwd({})
+    Util.set_state("cli-workspace", {
+      version = 1,
+      agents = {
+        {
+          key = "old",
+          tool = "codex",
+          instance_id = "old",
+          cwd = cwd,
+          backend = "terminal",
+          conversation = { id = "shared", provider = "codex", resumable = true },
+        },
+      },
+      panels = { { tab = { id = "tab", cwd = cwd }, order = { "old" } } },
+    })
+    local live = persisted_record("codex", cwd, "app00001", "shared", vim.fn.getpid(), 3)
+    Util.list_state = function()
+      return { live }
+    end
+    local items = Workspace.candidates({})
+    assert.are.equal(1, #items)
+    assert.are.equal(live.key, items[1]._runtime_sid)
+  end)
 
   it("leaves workspace restore user-driven by default", function()
     assert.is_false(Config.cli.workspace.autorestore)
@@ -434,7 +510,12 @@ describe("cli workspace", function()
     local picker_calls = 0
     Config.cli.workspace.enabled = true
     Config.cli.workspace.autorestore = true
-    Util.set_state("cli-workspace", { version = 1, saved_at = os.time(), agents = {}, panels = {} })
+    Util.set_state("cli-workspace", {
+      version = 1,
+      saved_at = os.time(),
+      agents = {},
+      panels = { { tab = { id = "startup", cwd = Session.cwd({}) }, order = {} } },
+    })
     Workspace.restore = function(opts)
       restore_calls = restore_calls + 1
       restore_opts = opts
@@ -508,7 +589,10 @@ describe("cli workspace", function()
     local result = Workspace.restore()
     local found = {}
     for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
-      found[vim.t[tab].sidekick_workspace_id] = tab
+      local id = vim.t[tab].sidekick_workspace_id
+      if id then
+        found[id] = tab
+      end
     end
 
     assert.are.equal(0, result.restored)

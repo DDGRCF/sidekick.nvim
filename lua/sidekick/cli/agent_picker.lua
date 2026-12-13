@@ -1456,7 +1456,7 @@ local function empty_actions(cwd)
       description = "Restore the saved agent workspace",
       hl = "SidekickCliStarted",
       run = function()
-        require("sidekick.cli").workspace("restore")
+        require("sidekick.cli").workspace("restore", { cwd = cwd })
       end,
     },
     {

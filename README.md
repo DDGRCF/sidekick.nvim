@@ -333,6 +333,8 @@ local defaults = {
       -- Restore saved agents automatically on startup.
       autorestore = false,
       restore_tabpages = true,
+      -- Limit concurrent native resume verification during startup and command restores.
+      restore_concurrency = 2,
       resume_timeout_ms = 15000,
     },
     agent_picker = {
@@ -789,7 +791,23 @@ notifications are disabled by default because generic status adapters infer comp
 from a quiet-output timeout. Configure individual states with `cli.status.notify`, or
 set it to `false` to disable all agent-status notifications.
 
-Agent workspaces are saved automatically. Restore is scoped to agents whose working directory exactly matches
+Use `:Sidekick cli sessions` or `:Sidekick cli attach` to search local, detached, App and saved sessions.
+The current directory appears first. Snacks provides previews and multi-selection. The native picker opens one entry at a time.
+Use `:Sidekick cli workspace list` to browse directories, `workspace select /path` to pick individual conversations,
+or `workspace history` to include up to 100 recent provider records for the current directory on demand.
+`workspace restore /path` accepts a directory without changing your existing tab's working directory.
+`--project` includes the Git root and descendants (the current directory tree outside Git).
+`--all` includes every workspace. `workspace clear` only clears saved layout entries in the current directory.
+Provider transcripts and live agents remain available.
+
+App sessions use the local Bridge control socket with owner-only permissions. Set `SIDEKICK_BRIDGE_SOCKET`
+to override the default path. Update both the plugin and Bridge for live RPC support.
+The shared view starts read-only and receives the latest 40 messages and streaming updates.
+Press `i` to confirm shared input, `t` to request an idle conversation handoff, `r` to reconnect, or `q` to detach.
+Approvals remain in the App. A native handoff stops the original runner after checking the target.
+If opening fails, the Bridge attempts to resume the original conversation. Sharing leaves the runner in place.
+
+Agent workspaces are saved automatically. By default, restore is scoped to agents whose working directory exactly matches
 Neovim's current directory; sessions from other directories remain saved. Restore also includes persisted Bridge/App RPC
 session records for that directory, even when the conversation was never opened in a Neovim panel. A conversation whose
 App RPC process is still alive is skipped instead of being resumed twice.
@@ -864,8 +882,8 @@ require("sidekick.cli").close(opts)
 
 For a mux-backed session this drops the nvim client and the agent keeps
 running in the background (reattach with `:Sidekick cli attach`). For a
-plain terminal session there is no background process to keep, so this
-behaves like `close` and the agent stops.
+plain terminal this hides the panel while Neovim stays open. An App
+view disconnects without stopping the RPC process.
 
 ```vim
 :Sidekick cli detach            " detach the active agent
@@ -1045,8 +1063,9 @@ require("sidekick.cli").send(opts)
 ```
 
 </td></tr>
-<tr><td><code>:Sidekick cli sessions</code> List every session sidekick knows about: attached, detached (live in the
-mux server), with the id `:Sidekick cli attach/detach/kill` accept.
+<tr><td><code>:Sidekick cli sessions</code> Pick a live, detached, App or saved session. Use `--project` to limit
+the list to the current Git project. App views start read-only. Use
+`i` to share input, `t` to take over an idle conversation, or `q` to detach.
 </td><td>
 
 
@@ -1110,12 +1129,18 @@ require("sidekick.cli").toggle(opts)
 
 </td></tr>
 <tr><td><code>:Sidekick cli workspace</code> Save or restore persistent agent conversations and panel layout.
-Restore is scoped to agents whose working directory exactly matches the
-current directory; agents from other directories remain saved.
+Restore defaults to the current directory. Pass a directory, `--project`
+(Git root and descendants) or `--all`. Use `select` to choose sessions.
+Clear affects saved layout records only, not provider transcripts.
 
 ```vim
 :Sidekick cli workspace save
+:Sidekick cli workspace list
+:Sidekick cli workspace history
+:Sidekick cli workspace select
 :Sidekick cli workspace restore
+:Sidekick cli workspace restore --project
+:Sidekick cli workspace restore /path/to/project
 :Sidekick cli workspace status
 :Sidekick cli workspace clear
 ```
@@ -1123,8 +1148,9 @@ current directory; agents from other directories remain saved.
 
 
 ```lua
----@param action "save"|"restore"|"status"|"clear"
-require("sidekick.cli").workspace(action)
+---@param action "save"|"restore"|"status"|"clear"|"list"|"select"|"history"
+---@param opts? {cwd?:string,scope?:string}
+require("sidekick.cli").workspace(action, opts)
 ```
 
 </td></tr>
@@ -1409,13 +1435,13 @@ Here's a list of the available commands:
 - `resize`: Resize or reposition the active agent container.
 - `select`: Select a CLI tool to open.
 - `send`: Send a message to the current CLI tool.
-- `sessions`: List every session sidekick knows about.
+- `sessions`: Search local, detached, App and saved sessions.
 - `show`: Show the CLI window.
 - `status`: Dump the scanned terminal tail with activity markers.
 - `switch`: Fuzzy-select an agent tab in the current container.
 - `sync`: Re-read bufferline.nvim-style global keymaps for agent tabs.
 - `toggle`: Toggle the CLI window.
-- `workspace`: `save` / `restore` / `status` / `clear` the persistent workspace.
+- `workspace`: `list`, `select`, `history`, `save`, `restore`, `status` or `clear` the persistent workspace.
 - `zoom`: Toggle maximized/normal size for the agent container.
 
 </details>
