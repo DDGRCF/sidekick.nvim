@@ -658,6 +658,13 @@ describe("cli provider sessions", function()
     vim.env.PATH = root .. ":" .. old_path
     local old_root = Provider.roots.opencode
     Provider.roots.opencode = vim.fs.normalize(root)
+    local Session = require("sidekick.cli.session")
+    local old_backend = Session.backends.opencode
+    Session.backends.opencode = {
+      sessions = function()
+        return {}
+      end,
+    }
     local session = {
       pids = { vim.fn.getpid() },
       buf = buffer({ id }),
@@ -670,6 +677,7 @@ describe("cli provider sessions", function()
     assert.are.equal("opencode", conversation.provider)
     assert.is_true(Provider.verify("opencode", conversation))
 
+    Session.backends.opencode = old_backend
     vim.api.nvim_buf_delete(session.buf, { force = true })
     file:close()
     vim.env.PATH = old_path
@@ -720,6 +728,13 @@ describe("cli provider sessions", function()
     local buf = buffer({ first, second })
     local old_root = Provider.roots.opencode
     Provider.roots.opencode = vim.fs.normalize(root)
+    local Session = require("sidekick.cli.session")
+    local old_backend = Session.backends.opencode
+    Session.backends.opencode = {
+      sessions = function()
+        return {}
+      end,
+    }
 
     local conversation = Provider.capture("opencode", {
       pids = { vim.fn.getpid() },
@@ -728,6 +743,7 @@ describe("cli provider sessions", function()
     })
 
     assert.is_nil(conversation)
+    Session.backends.opencode = old_backend
     vim.api.nvim_buf_delete(buf, { force = true })
     file:close()
     Provider.roots.opencode = old_root
