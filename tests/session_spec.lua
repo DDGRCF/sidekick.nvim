@@ -163,7 +163,7 @@ describe("cli sessions", function()
     assert.are.equal(sid .. " 12345678", instance)
   end)
 
-  it("still recognizes pre-instance tmux session names", function()
+  it("requires the exact tmux instance for ownership but allows explicit attach", function()
     local Tmux = require("sidekick.cli.session.tmux")
     local cwd = Session.cwd({ cwd = "/tmp/project" })
     local legacy = Session.sid({ tool = "codex", cwd = cwd })
@@ -174,8 +174,10 @@ describe("cli sessions", function()
       mux_session = legacy,
     }, { __index = Tmux })
 
-    assert.is_true(session:is_session())
+    assert.is_false(session:is_session())
     assert.are.same({ cmd = { "tmux", "attach-session", "-t", legacy } }, session:attach())
+    session.mux_session = session.sid
+    assert.is_true(session:is_session())
   end)
 
   it("persists a wrapper title back to its mux parent", function()

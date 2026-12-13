@@ -261,8 +261,10 @@ bridge 原先把同一手机连接上的所有帧在 read loop 里串行处理�
 - `StartSession`：按目标 `(tool, cwd, resume_conv)` 保序（与幂等键对齐）；
 - `UploadMedia`：按 `upload_id` 保序（offset/data/eof 分片必须有序）；
 - Hello/ListSessions/GetMessages 等无 key 帧：完全并发。
-- 手机确认会话 ID 且本地无历史时，为消息订阅设置 `SubscribeRequest.initial_tail_limit=40`。RPC 运行时在同一把锁内截取最近一页并接续实时事件，旧消息由 `GetMessages` 向上翻页。游标非零、检测到缺口或待处理压缩事件时保留完整增量。字段默认为零，旧版客户端和服务端沿用完整回放。通知订阅仅入队状态和生命周期数据。
-- 手机通过现有连接发送 `ListSessionsRequest(quotas_only=true)` 时，Bridge 跳过会话枚举，仅返回 `tool_quotas`。旧 Bridge 会返回完整列表，手机在此路径只取额度。会话和新建面板可见时短间隔补取预热结果，随后每 45 秒查询一次，退到后台即停止。按工作站和工具名合并，较旧的 `updated_unix_ms` 不覆盖新值。
+- 手机确认会话 ID 且本地无历史时，为消息订阅设置 `SubscribeRequest.initial_tail_limit=40`。RPC 运行时在同一把锁内截取最近一页并接续实时事件，旧消息由 `GetMessages` 向上翻页。游标非零、检测到缺口或待处理压缩事件时保留完整增量。手机和 Neovim 统一使用 SubscribeWindow，窗口为零时回放完整增量。通知订阅仅入队状态和生命周期数据。
+- 手机通过现有连接发送 `ListSessionsRequest(quotas_only=true)` 时，Bridge 跳过会话枚举，仅返回 `tool_quotas`。会话和新建面板可见时短间隔补取预热结果，随后每 45 秒查询一次，退到后台即停止。按工作站和工具名合并，较旧的 `updated_unix_ms` 不覆盖新值。
+
+终端订阅等待明确的 conversation_id，同目录其他对话的更新时间不参与绑定。审批按 request_id 和下发的选项 ID 校验，未知选择不会消费请求。
 
 处理器内嵌 panic recovery，异常以 Error 帧回应而不拖垮分发循环。
 
@@ -270,7 +272,7 @@ bridge 原先把同一手机连接上的所有帧在 read loop 里串行处理�
 
 客户端 RPC 超时后重试是常态，Start/Resume/OpenInNvim/Handover 这类变更操作必须幂等。
 采用**语义键**而非客户端 operation id：服务器从请求参数推导操作的逻辑身份
-（如 `start-resume\x00<tool>\x00<cwd>\x00<conv>`），无需客户端配合即可覆盖旧版本。
+（如 `start-resume\x00<tool>\x00<cwd>\x00<conv>`）。
 
 - in-flight 共享：并发相同键只执行一次，其余调用者等待同一结果；
 - 成功结果按 TTL 缓存（resume 2min，OpenInNvim 2min），失败不缓存；

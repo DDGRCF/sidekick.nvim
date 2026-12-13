@@ -22,8 +22,7 @@ function M:attach()
 end
 
 function M:is_session()
-  local legacy = require("sidekick.cli.session").sid({ tool = self.tool.name, cwd = self.cwd })
-  return self.mux_session == self.sid or self.mux_session == legacy
+  return self.mux_session == self.sid
 end
 
 function M:init()
@@ -163,8 +162,8 @@ function M.sessions()
         if tool:is_proc(proc) then
           local meta = Util.get_state(pane.skid) or Util.get_state(pane.session_name) or {}
           local session_cwd = proc.cwd or pane.cwd
-          local legacy = require("sidekick.cli.session").sid({ tool = tool.name, cwd = session_cwd })
-          local suffix = pane.session_name:match("^" .. vim.pesc(legacy) .. " ([0-9a-fA-F]+)$")
+          local base = require("sidekick.cli.session").sid({ tool = tool.name, cwd = session_cwd })
+          local suffix = pane.session_name:match("^" .. vim.pesc(base) .. " ([0-9a-fA-F]+)$")
           suffix = suffix and #suffix == 8 and suffix or nil
           local pids = Procs.pids(pane.pid)
           vim.list_extend(pids, clients[pane.session_id] or {})

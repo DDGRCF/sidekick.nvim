@@ -623,11 +623,7 @@ local function persisted_agents(cwd)
         cwd = agent_cwd,
         instance_id = instance_id ~= "" and instance_id or nil,
       })
-      local legacy = Session.sid({ tool = data.tool, cwd = agent_cwd })
       local conversation = data.conversation
-      if type(conversation) == "string" then
-        conversation = { id = conversation, provider = data.tool, resumable = true }
-      end
       local agent = {
         key = record.key,
         tool = data.tool,
@@ -642,7 +638,11 @@ local function persisted_agents(cwd)
         _runtime_pid = data.runtime_pid,
       }
       if
-        (record.key == expected or record.key == legacy)
+        record.key == expected
+        and (
+          conversation == nil
+          or (type(conversation) == "table" and type(conversation.id) == "string" and conversation.id:find("%S"))
+        )
         and (not cwd or agent_cwd == cwd)
         and not lacks_exact_conversation(agent)
       then

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- Android 设置新增「会话诊断」，仅在内存保留最近 120 条收发与显示记录，可复制或清除。Bridge 按请求编号记录接收与结果，汇总流式消息并记录历史重置。
 - Neovim 统一选择本地、后台、App 和历史会话，支持按目录、项目或所选记录分批恢复。普通终端分离时隐藏面板并保留进程。
 - App 和 Neovim 可通过本机 Bridge 共享实时对话，确认后发送或接管空闲会话。移交前检查编辑器能力，启动失败时尝试恢复原对话。
 - RPC 首次进入会话仅回放最近一页，旧消息仍可上翻。重连从原游标补齐，工作站列表与聊天缓存只更新变化的记录。
@@ -30,6 +31,19 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Pi 停止后忽略迟到的启动与草稿事件，避免已结束的会话再次显示运行中。
+- App 与 Neovim 共用 RPC 窗口订阅，移除全量订阅回退和翻页猜测轮次。下载进度按工作区完整路径关联，进度刷新复用已定位的消息。
+- 终端会话不再按目录下最近活动的记录猜测对话，聊天按消息序号保留连续同文输入，ACP 分开处理会话授权和始终允许。
+- App 和 Bridge 仅采用明确下发的审批选项，移除旧附件文件名匹配、工作站旧链接清洗和用户消息中的工具结果推断。
+- Bridge 和 Neovim 按实例标识及结构化会话记录恢复，Codex 全量和增量历史共用同一解析逻辑，仅将 response_item 计入消息序列。
+- Android 在 Agent 选择列表与会话设置展示服务端返回的套餐名称，只有套餐信息时仍可见。OMP 多服务商场景避免把其他服务商的套餐标为当前套餐。
+- 恢复 OpenCode、Codex 和 Claude 会话时补回上下文用量。共享额度查询完成后推送到会话。原生聊天区分 App 操作、Agent 实际上报的命令与提示词。
+- Android 上翻阅读时，流式草稿与正式消息交接不再短暂移除回复，避免列表变矮导致阅读位置跳动。
+- Codex 与 ACP 展示结构化表单，保留选项和字段类型。Codex 额外权限按本轮确认，已撤销的请求移出待办，App 按实际审批选项显示操作。
+- Codex 助手消息附带的异步提问进入 App 答题卡，支持选项、自由输入、取消及重连后继续回答。会话诊断记录题目与选项数量。
+- OpenCode 工具更新保留动作名和文件名，Android 兼容旧记录中的文件标题，编辑详情按需展开，完成时保留手动展开状态。
+- 修复长会话恢复时仅保留最近 500 条并从头编号的问题。Android 校验同步位置，连续工具更新时保留渲染进度，避免旧发送回调重复提交已清空的文字。
+- Bridge 依次保存 OpenCode、Devin、Grok 和 Antigravity 在工具调用前后的回复，避免实时输出与回放粘连。Claude、Pi 和 OMP 的混合消息按原文和工具顺序展示。
 - Android 会话、附件和全屏预览的传输提示与复制成功共用同一提示栏，保留查看、重试和请重发操作。历史失败记录不再反复弹出。
 - 工作区清理默认只作用于当前目录，全局清理需要确认。并发保存和分批恢复按最新快照合并，避免覆盖其他编辑器的修改或复活已清理的记录。
 - Neovim 批量连接后台会话只扫描一次。连接成功后才回复 App，移交期间阻止并发发送、压缩和审批写入。
