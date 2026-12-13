@@ -302,6 +302,7 @@
 * **remote:** add remote-sync design docs under `app/docs/` (master spec including E2E image/video/audio media transfer design §3.5 + Go server + Android stack docs)
 * 文档修订：修正 `sidekick-bridge-doctor` 与代码矛盾的 APK 交付写法（必须 `![...](file:///)`，普通链接不成卡片）、含空格路径与扩展名白名单的 deliver 例外；修正 `sidekick-bridge-attachments` 附件名“同内容必不产生新文件”的表述；`update-workflow.md` 改为如实描述 detect.js 的 advisory 执行、发版改走 `./scripts/release --publish`（先 bump versionCode）；修复 `remote-sync-android.md` 目录死锚；修正 `config.lua` 注释中的 context 路径为 `lua/sidekick/cli/context/init.lua` 并重新生成 README/vimdoc；移除 README 中指向未入仓 `promo/` 构建产物的 Trailer 死链与 Tests 徽章死锚
 * 文档修订（配图）：删除 9 月以来未更新的三张手绘 mock SVG（`nes-diff-demo`、`cli-agent-workbench`、`agent-flow`）并撤掉 README 引用，改为在图注处用文字讲清关键点（NES 触发与 per-hunk 键位、统一会话 picker 与过滤器、fork/reference、mux/RPC 持久化、同一会话经 bridge 镜像到手机）；`banner` 删去无出处的"<15ms Diff Latency"改为 E2E/Android App Link、默认适配器数 11 个并补 Android 副标题；`real-nes-preview` 标题改为 inline diff 并修正 README 图注错位（原文误称 side-by-side/双半区）
+* 文档修订（定位）：README 开头重心从上游 NES/review 移回本 fork 的增量——标题与 Why 改为多 Agent 命令中心 + Android App 远程连接为主线（11 个 CLI、跨模型 fork/reference、E2E bridge 镜像同一会话、/btw 与 /compact、通知与离线推送、双向媒体），NES 降为 "from upstream" 的次要能力，并注明本项目 fork 自 folke/sidekick.nvim 及 fork 新增（Android link、统一会话 picker、workspace 恢复）；Visual Tour 与 Features 随之重排顺序，Requirements 注明 Copilot LSP 仅 NES 需要；banner 副标题顺序同步调整并经渲染验证
 
 ## [2.3.0](https://github.com/folke/sidekick.nvim/compare/v2.2.0...v2.3.0) (2026-03-20)
 
