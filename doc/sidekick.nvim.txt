@@ -23,10 +23,6 @@ Table of Contents                            *sidekick.nvim-table-of-contents*
 
   **Next-Gen Autonomous AI Workbench for Neovim** Copilot LSP Next Edit
   Suggestions (NES) + Multi-Agent CLI Command Center + Android App Link.
-**Trailer:** `promo/trailer/dist/oh-my-sidekick.html`
-<promo/trailer/dist/oh-my-sidekick.html> (offline, single file) ·
-`promo/trailer/dist/oh-my-sidekick.mp4` <promo/trailer/dist/oh-my-sidekick.mp4>
-
 <https://neovim.io> <https://github.com/github/copilot-language-server-release>
 <https://github.com/tmux/tmux>
 
@@ -539,7 +535,7 @@ Default settings ~
           opencode    = {},
           pi          = {},
         },
-        --- Add custom context. See `lua/sidekick/context/init.lua`
+        --- Add custom context. See `lua/sidekick/cli/context/init.lua`
         ---@type table<string, sidekick.context.Fn>
         context = {},
         ---@type table<string, sidekick.Prompt|string|fun(ctx:sidekick.context.ctx):(string?)>

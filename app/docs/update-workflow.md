@@ -56,7 +56,7 @@
 ### 2.3 Android 客户端（`./scripts/update android`）
 
 1. 执行 `app/android/scripts/sync-proto.sh --check`。
-2. 可选：`.agents/skills/unslop-anything/scripts/detect.js` 是**本地开发 skill**，被 `.gitignore` 排除，CI 里不会存在。仅当本机装了它时（`npx skills add DDGRCF/sidekick.nvim --skill unslop-anything -g -y`），对 `app/android/app/src/main/kotlin/dev/ddgrcf/sidekick/ui/` 跑静态扫描并把结果当参考；**不作为门禁**，`./scripts/update android` 不执行它。
+2. 可选：`.agents/skills/unslop-anything/scripts/detect.js` 是**本地开发 skill**，被 `.gitignore` 排除，CI 里不会存在。仅当该文件在本机存在且有 `node` 时（可经 `npx skills add DDGRCF/sidekick.nvim --skill unslop-anything -g -y` 安装），`./scripts/update android` 会在 Gradle 构建前对 `app/android/app/src/main/kotlin/dev/ddgrcf/sidekick/ui/` 跑该静态扫描；结果仅供参考，**不作为门禁**，其非零退出码被脚本容忍、不会中断构建。
 3. 使用 `JAVA_HOME=/opt/android-studio/jbr`（或当前 `JAVA_HOME`）执行 `./gradlew test assembleDebug --no-daemon`（加 `--release` 时改为 `assembleRelease`）。
 4. `--release` 模式下会自动调用 Android SDK `apksigner verify --print-certs` 对 `app-release.apk` 验签。
 5. 自动检测在线 ADB 设备：仅当本机 `~/.config/sidekick-bridge/config.toml` 的 `relay_url` 指向 `127.0.0.1` / `localhost` 时配置 `adb reverse tcp:18090 tcp:18090`；执行 `adb -t <tid> install -r`（Debug 为 `app-debug.apk`，Release 为 `app-release.apk`）。若设备安装权限弹窗未放行或发生签名冲突，自动回退 `adb push` 到 `/sdcard/Download/sidekick-debug.apk` 或 `/sdcard/Download/sidekick-release.apk`，并检查 `dumpsys package dev.ddgrcf.sidekick` 更新时间。
@@ -97,8 +97,7 @@
 2. **主仓库更新记录、CHANGELOG 与子模块指针**：
    - 在根目录 `CHANGELOG.md` 的 `## [Unreleased]` 补充一条对应 `### Features` / `### Bug Fixes` / `### Docs` 记录。
    - `git add CHANGELOG.md app/server app/android ... && git commit -m "..." && git push origin main`
-3. **Android Release 发布到 GitHub Releases（如发版）**：
-   - 确认已用 `./scripts/update android --release --no-install` 生成并验签 `app-release.apk`。
-   - 给 `app/android` 打版本 tag 并推送：`git -C app/android tag -a v<ver> -m "Sidekick Android v<ver>" && git -C app/android push origin v<ver>`。
-   - 重命名并生成校验和：`cp app/android/app/build/outputs/apk/release/app-release.apk /tmp/sidekick-deploy/sidekick-v<ver>-arm64-v8a-release.apk && (cd /tmp/sidekick-deploy && sha256sum sidekick-v<ver>-arm64-v8a-release.apk > sidekick-v<ver>-arm64-v8a-release.apk.sha256)`。
-   - 发布 Release：`gh release create v<ver> /tmp/sidekick-deploy/sidekick-v<ver>-arm64-v8a-release.apk /tmp/sidekick-deploy/sidekick-v<ver>-arm64-v8a-release.apk.sha256 -R DDGRCF/sidekick.android --title "Sidekick Android v<ver>"`。
+3. **Android Release 发布到 GitHub Releases（如发版）**：统一用 `./scripts/release`，不要手工打 tag——手工 tag 跳过 bump 后，`adb install -r` 会因 versionCode 非递增拒绝覆盖升级。
+   - 前置：先在主仓 `CHANGELOG.md` 的 `[Unreleased]` 写好本版条目（脚本只提醒、不会代写）；确认 `app/android` 工作区干净且目标版本 tag 不存在（脚本会硬性检查）。
+   - 预览发布计划（默认 dry run，不写任何文件、不推送）：`./scripts/release`（versionName 自动 patch+1）；指定版本用 `./scripts/release android <X.Y.Z>`。
+   - 正式发布：`./scripts/release --publish`（加 `--yes` 跳过确认）。脚本依次执行：`versionCode`+1 与 `versionName` bump → `./scripts/update android --release --no-install` 构建并验签 → 产物暂存为 `/tmp/sidekick-deploy/sidekick-v<ver>-arm64-v8a-release.apk`（含 `.sha256`）→ 在 `app/android` 提交 bump 并打 tag `v<ver>` → 用 `gh release create` 发布到 `DDGRCF/sidekick.android`。本机无 `gh` 时脚本只保留本地 tag，并提示手动推送 `master` 与 tag。

@@ -274,7 +274,7 @@ local defaults = {
       opencode    = {},
       pi          = {},
     },
-    --- Add custom context. See `lua/sidekick/context/init.lua`
+    --- Add custom context. See `lua/sidekick/cli/context/init.lua`
     ---@type table<string, sidekick.context.Fn>
     context = {},
     -- stylua: ignore

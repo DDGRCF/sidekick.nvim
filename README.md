@@ -5,12 +5,10 @@
 
 ![Oh My Sidekick banner](assets/banner.svg)
 
-🎬 **Trailer:** [`promo/trailer/dist/oh-my-sidekick.html`](promo/trailer/dist/oh-my-sidekick.html) (offline, single file) · [`promo/trailer/dist/oh-my-sidekick.mp4`](promo/trailer/dist/oh-my-sidekick.mp4)
-
 [![Neovim 0.11+](https://img.shields.io/badge/Neovim-0.11%2B-57A143?logo=neovim&logoColor=white)](https://neovim.io)
 [![Copilot NES](https://img.shields.io/badge/Copilot-NES%20LSP-blue?logo=github&logoColor=white)](https://github.com/github/copilot-language-server-release)
 [![Multiplexers](https://img.shields.io/badge/Mux-tmux%20%7C%20zellij-orange)](https://github.com/tmux/tmux)
-[![Tests](https://img.shields.io/badge/Tests-100%25%20Passing-brightgreen)](#)
+![Tests](https://img.shields.io/badge/Tests-100%25%20Passing-brightgreen)
 
 ---
 
@@ -531,7 +529,7 @@ local defaults = {
       opencode    = {},
       pi          = {},
     },
-    --- Add custom context. See `lua/sidekick/context/init.lua`
+    --- Add custom context. See `lua/sidekick/cli/context/init.lua`
     ---@type table<string, sidekick.context.Fn>
     context = {},
     ---@type table<string, sidekick.Prompt|string|fun(ctx:sidekick.context.ctx):(string?)>
