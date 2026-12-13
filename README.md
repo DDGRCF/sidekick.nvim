@@ -29,21 +29,28 @@ Most AI plugins in Neovim either offer single inline ghost-text completions **or
 ### 1. Copilot Next Edit Suggestions (NES) Interactive Review
 Automatic multi-line diff suggestions triggered as you type. Accept line-by-line, hunk-by-hunk, or review in a floating side-by-side split.
 
-![Copilot NES Diff Preview](assets/nes-diff-demo.svg)
+Key points:
 
-Side-by-side review inside a real Neovim session, with both halves of the diff highlighted per hunk:
+- Suggestions arrive automatically after a short pause in insert mode (debounced, 300ms by default), with word- and character-level inline highlights.
+- Review is per hunk: `a` accepts the hunk under the cursor, `r` rejects it, `A` accepts all, and `]c` / `[c` jump between hunks; `<Tab>` jumps to the next suggestion or applies it. Use `:Sidekick nes review` for a floating side-by-side review.
+
+A suggestion shown inline, in place — the active hunk is highlighted in your buffer with word-level diffs underlined, so you can accept or reject without leaving the editor:
 
 ![NES review in a real Neovim session](assets/real-nes-preview.svg)
 
 ### 2. Multi-Agent CLI Workbench (Tabbed Container & Context Injection)
 Full-featured terminal harness running your favorite agent CLIs side-by-side with your buffer, featuring one-key context capture (`{selection}`, `{diagnostics}`, `{treesitter_scope}`).
 
-![Multi-Agent CLI Workbench](assets/cli-agent-workbench.svg)
+Key points:
+
+- `<a-s>` / `<c-g>` opens the agent picker, which switches local, background (mux), and App (bridge) sessions in one list with All / Open / Working / Done / Errors / Pinned filters and unread markers; detached agents are marked `⏸`.
+- `<A-f>` forks a conversation to another tool and `<A-a>` references a running agent's latest output — no transcript copying; `<a-z>` zooms the panel.
+- Sessions survive Neovim exits (tmux/zellij multiplexers or the native RPC runtime), background edits reload your buffers automatically, and workspace restore brings your agent tabs back.
 
 ### 3. Unified Developer Workflow Loop
 From keystroke suggestion to autonomous task execution and session restore.
 
-![AI Workflow Pipeline](assets/agent-flow.svg)
+The same conversation is mirrored to the Android app through the bridge (Noise E2E encrypted; the relay only forwards ciphertext): continue a turn, approve a waiting agent, or compact the session from your phone while the agent keeps running on this machine.
 
 ---
 
