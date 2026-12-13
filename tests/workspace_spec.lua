@@ -20,7 +20,6 @@ describe("cli workspace", function()
   local restore_pending
   local restore_waiters
   local retain
-  local retain_panels
   local list_state
   local resume_preflight
   local tab_id
@@ -37,7 +36,6 @@ describe("cli workspace", function()
     restore_pending = Workspace.restore_pending
     restore_waiters = Workspace.restore_waiters
     retain = Workspace.retain
-    retain_panels = Workspace.retain_panels
     list_state = Util.list_state
     resume_preflight = Resume.preflight
     tab_id = vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id
@@ -45,7 +43,6 @@ describe("cli workspace", function()
       return {}
     end
     Workspace.retain = {}
-    Workspace.retain_panels = {}
   end)
 
   after_each(function()
@@ -67,7 +64,6 @@ describe("cli workspace", function()
     Workspace.restore_pending = restore_pending
     Workspace.restore_waiters = restore_waiters
     Workspace.retain = retain or {}
-    Workspace.retain_panels = retain_panels or {}
     Util.list_state = list_state
     Resume.preflight = resume_preflight
     vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = tab_id
@@ -109,10 +105,42 @@ describe("cli workspace", function()
     Util.set_state("cli-workspace", state)
     Workspace.save({ silent = true })
     assert.are.equal(1, #Workspace.candidates({ cwd = other }))
+    require("sidekick.cli").workspace("clear")
+    assert.are.equal(1, #Workspace.candidates({ cwd = other }))
+    Util.set_state("cli-workspace", state)
     Workspace.clear({ cwd = other })
     assert.are.equal(0, #Workspace.candidates({ cwd = other }))
     assert.are.equal(1, #Workspace.candidates({ cwd = current }))
     assert.is_false(Workspace.has_saved_agents(other))
+  end)
+
+  it("merges changes made by another editor between restore batches", function()
+    local root = Session.cwd({})
+    local function snapshot(n)
+      local s = { version = 1, agents = {}, panels = {} }
+      for i = 1, n do
+        local key = "key" .. i
+        local dir = i < 3 and root or root .. "/other"
+        s.agents[i] = { tool = "codex", key = key, cwd = dir, backend = "terminal", instance_id = key }
+        s.panels[i] = { tab = { id = key, cwd = dir }, order = { key }, pinned = {} }
+      end
+      return s
+    end
+    Session.sessions = function()
+      return {}
+    end
+    Util.set_state("cli-workspace", snapshot(2))
+    Workspace.start_restore({ silent = true })
+    assert.is_true(Workspace.restoring)
+    Util.set_state("cli-workspace", snapshot(3))
+    assert.is_true(vim.wait(1000, function()
+      return not Workspace.restoring
+    end))
+    assert.are.equal(1, #Workspace.candidates({ cwd = root .. "/other" }))
+    Workspace.restore({ cwd = root, silent = true })
+    Util.set_state("cli-workspace", snapshot(0))
+    Workspace.save({ silent = true })
+    assert.are.equal(0, #Workspace.candidates({ cwd = root .. "/other" }))
   end)
 
   it("yields between selected resumes and releases deferred actions", function()
@@ -1169,15 +1197,10 @@ describe("cli workspace", function()
         instance_id = "ghost001",
       },
     }
-    Workspace.retain_panels = {
-      ghost = { tab = { id = "ghost", cwd = vim.fn.getcwd() }, layout = "right", sizes = {}, pinned = {} },
-    }
-
     Workspace.clear()
     local saved = Workspace.save({ silent = true })
 
     assert.are.same({}, Workspace.retain)
-    assert.are.same({}, Workspace.retain_panels)
     assert.are.same({}, saved.agents)
   end)
 

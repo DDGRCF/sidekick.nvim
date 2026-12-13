@@ -259,7 +259,10 @@ function M.attach(opts)
   -- Discovery walks every pane's process tree and reads state files; a
   -- transient failure must surface as a message, not as a raw Lua error in
   -- the middle of a user command.
-  local ok, sessions = pcall(Perf.timed, "cli.attach/discovery", Session.sessions, { refresh = true })
+  local ok, sessions = true, type(opts) == "table" and opts.discovered
+  if not sessions then
+    ok, sessions = pcall(Perf.timed, "cli.attach/discovery", Session.sessions, { refresh = true })
+  end
   if not ok then
     return Util.error(("Session discovery failed: %s"):format(sessions))
   end

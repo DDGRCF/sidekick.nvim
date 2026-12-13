@@ -310,21 +310,41 @@ function M.open_conversation(opts)
   -- focus is explicitly requested; the Sidekick panel still opens and activates the tab.
   local should_focus = opts.focus == true
 
+  local function attach(session, action)
+    local ok, err = pcall(function()
+      focus_existing_tab(session)
+      local state = State.attach(State.get_state(session), { show = true, focus = should_focus, cwd = cwd })
+      local live = state and (state.terminal or state.session)
+      if not live or live.closed or not live:is_running() then
+        if state and state.terminal and not state.terminal.closed then
+          state.terminal:close()
+        end
+        error("Terminal is not running")
+      end
+      local conversation = live.conversation or Session.logical(live).conversation
+      if conv_id ~= "" and (not conversation or conversation.id ~= conv_id) then
+        error("Attached conversation changed")
+      end
+      return live
+    end)
+    if not ok then
+      return { ok = false, error = tostring(err) }
+    end
+    return { ok = true, mode = action, cwd = cwd }, err
+  end
+
   if conv_id ~= "" then
     local opening_key = tool.name .. "\0" .. conv_id
     local opening = M._opening[opening_key]
     if opening then
-      vim.schedule(function()
-        if opening.session then
-          focus_existing_tab(opening.session)
-          State.attach(State.get_state(opening.session), { show = true, focus = should_focus, cwd = cwd })
-        else
-          Util.info(
-            ("CLI tool `%s` is already opening this conversation; not starting a duplicate resume"):format(tool.name)
-          )
-        end
-      end)
-      return { ok = true, mode = "reuse", cwd = cwd }
+      if not opening.session then
+        return { ok = false, error = "Conversation is still opening" }
+      end
+      local result = attach(opening.session, "reuse")
+      if not result.ok then
+        M._opening[opening_key] = nil
+      end
+      return result
     end
 
     local function conv_matches(sess)
@@ -348,21 +368,8 @@ function M.open_conversation(opts)
 
     for _, s in pairs(Session._attached) do
       if s.tool and s.tool.name == tool.name then
-        if
-          conv_matches(s)
-          or conv_matches(s.parent)
-          or (
-            not s.conversation
-            and not (s.parent and s.parent.conversation)
-            and opts.sid
-            and (s.id == opts.sid or (s.parent and s.parent.id == opts.sid))
-          )
-        then
-          vim.schedule(function()
-            focus_existing_tab(s)
-            State.attach(State.get_state(s), { show = true, focus = should_focus, cwd = cwd })
-          end)
-          return { ok = true, mode = "reuse", cwd = cwd }
+        if conv_matches(s) or conv_matches(s.parent) then
+          return (attach(s, "reuse"))
         end
       end
     end
@@ -385,11 +392,7 @@ function M.open_conversation(opts)
     end
     for _, s in ipairs(Session.sessions({ refresh = true })) do
       if s.tool and s.tool.name == tool.name and not attached_mux[s.id] and conv_matches(s) then
-        vim.schedule(function()
-          focus_existing_tab(s)
-          State.attach(State.get_state(s), { show = true, focus = should_focus, cwd = cwd })
-        end)
-        return { ok = true, mode = "attach_mux", cwd = cwd }
+        return (attach(s, "attach_mux"))
       end
     end
 
@@ -434,17 +437,16 @@ function M.open_conversation(opts)
         title = type(opts.title) == "string" and opts.title ~= "" and opts.title or nil,
         skip_resume_prepare = true,
       })
-      entry.session = sess
+      local result, live = attach(sess, mode)
+      if not result.ok then
+        error(result.error)
+      end
+      entry.session = live
       vim.defer_fn(function()
         if M._opening[opening_key] == entry then
           M._opening[opening_key] = nil
         end
       end, 10000)
-      local state = State.attach(State.get_state(sess), { show = true, focus = should_focus, cwd = cwd })
-      if state and state.terminal and not state.terminal:is_running() then
-        state.terminal:close()
-        error("Native terminal failed to start")
-      end
     end)
     if not ok then
       M._opening[opening_key] = nil
@@ -453,11 +455,19 @@ function M.open_conversation(opts)
     return { ok = true, mode = mode, cwd = cwd }
   end
 
-  vim.schedule(function()
-    require("sidekick.cli").show({ name = tool.name, cwd = cwd, focus = should_focus })
-  end)
-
-  return { ok = true, mode = mode, cwd = cwd }
+  if opts.sid and opts.sid ~= "" then
+    for _, s in ipairs(Session.sessions({ refresh = true })) do
+      if
+        s.tool
+        and s.tool.name == tool.name
+        and (s.sid == opts.sid or s.id == opts.sid or s.mux_session == opts.sid)
+      then
+        return (attach(s, "attach_mux"))
+      end
+    end
+    return { ok = false, error = "No matching live session" }
+  end
+  return (attach(Session.new({ tool = tool, cwd = cwd }), mode))
 end
 
 return M

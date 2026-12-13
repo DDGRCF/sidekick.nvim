@@ -129,15 +129,18 @@ describe("cli remote_bridge", function()
         return nil
       end
       State.get_state = function(s)
+        s.is_running = s.is_running or function()
+          return true
+        end
         return { session = s }
       end
       State.attach = function(state)
         calls.attach[#calls.attach + 1] = state.session
         return state
       end
-      Session.new = function()
+      Session.new = function(opts)
         calls.new = calls.new + 1
-        return { id = "new-session" }
+        return { id = "new-session", conversation = opts.conversation }
       end
       Util.error = function(msg)
         calls.errors[#calls.errors + 1] = msg
@@ -159,6 +162,24 @@ describe("cli remote_bridge", function()
       RemoteBridge._opening = {}
     end)
 
+    it("reports a failed reuse synchronously even when scheduling is delayed", function()
+      vim.schedule = function() end
+      Session._attached = {
+        s = {
+          id = "s",
+          tool = { name = "codex" },
+          conversation = { id = "conv" },
+          is_running = function()
+            return false
+          end,
+        },
+      }
+      local res = RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv" })
+      assert.is_false(res.ok)
+      assert.are.equal(1, #calls.attach)
+      assert.are.equal(0, calls.new)
+    end)
+
     it("attaches a live mux session with matching conversation instead of spawning", function()
       local mux_sess = { id = "tmux 1", tool = { name = "codex" }, conversation = { id = "conv-1" } }
       Session.sessions = function()
@@ -177,7 +198,8 @@ describe("cli remote_bridge", function()
         return { mux_sess }
       end
       Resume.capture = function()
-        return { id = "conv-1" }
+        mux_sess.conversation = { id = "conv-1" }
+        return mux_sess.conversation
       end
       RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
       assert.are.equal(1, #calls.attach)
@@ -222,7 +244,8 @@ describe("cli remote_bridge", function()
         return { mux_sess }
       end
       Resume.capture = function()
-        return { id = "conv-1" }
+        mux_sess.conversation = { id = "conv-1" }
+        return mux_sess.conversation
       end
       RemoteBridge.open_conversation({ tool = "codex", cwd = tmp_dir, conversation_id = "conv-1" })
       assert.are.equal(0, calls.new)

@@ -26,6 +26,31 @@ describe("session selection", function()
     assert.are.equal(1, #items)
     assert.are.equal("App", items[1].kind)
   end)
+  it("discovers detached sessions once per selection", function()
+    local calls = 0
+    local items = {}
+    local live = {}
+    local state = require("sidekick.cli.state")
+    local old = state.attach
+    local attached = 0
+    state.attach = function()
+      attached = attached + 1
+      return {}, true
+    end
+    for i = 1, 10 do
+      items[i] = { kind = "Detached", id = "tmux " .. i }
+      live[i] = { id = items[i].id, tool = { name = "codex" } }
+    end
+    Session.sessions = function()
+      calls = calls + 1
+      return live
+    end
+    local ok, err = pcall(Picker.open, items)
+    state.attach = old
+    assert.is_true(ok, tostring(err))
+    assert.are.equal(1, calls)
+    assert.are.equal(10, attached)
+  end)
   it("parses directories without treating paths as Lua source", function()
     local _, opts = Commands.parse("cli workspace restore /tmp/project with spaces")
     assert.are.equal("/tmp/project with spaces", opts.cwd)

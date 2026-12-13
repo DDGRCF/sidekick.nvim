@@ -87,7 +87,8 @@ function M.items(opts, remote)
   return items
 end
 
-local function open(items)
+function M.open(items)
+  local discovered
   local keys, history = {}, {}
   for _, item in ipairs(items) do
     if item.kind == "History" then
@@ -101,7 +102,14 @@ local function open(items)
         Util.warn(res.error)
       end
     else
-      require("sidekick.cli").attach(item.id)
+      if item.kind == "Detached" and not discovered then
+        local ok, result = pcall(Session.sessions, { refresh = true })
+        if not ok then
+          return Util.warn(tostring(result))
+        end
+        discovered = result
+      end
+      require("sidekick.cli").attach({ id = item.id, discovered = discovered })
     end
   end
   if next(keys) then
@@ -130,7 +138,7 @@ function M.pick(opts)
         end,
       }, function(item)
         if item then
-          open({ item })
+          M.open({ item })
         end
       end)
     end
@@ -161,7 +169,7 @@ function M.pick(opts)
         picker:close()
         if item then
           vim.schedule(function()
-            open(#selected > 0 and selected or { item })
+            M.open(#selected > 0 and selected or { item })
           end)
         end
       end,

@@ -120,21 +120,33 @@ local function render(v)
       and (v.first or vim.api.nvim_win_get_cursor(win)[1] >= vim.api.nvim_buf_line_count(v.buf) - 1)
     local header = {
       ("%s  ·  %s  ·  %s"):format(v.tool, v.status, v.shared and "Shared  [i] Send" or "Observe  [i] Share"),
-      "[t] Take over    [r] Reconnect    [q] Detach",
+      "[Enter] Tool output   [t] Take over   [r] Reconnect   [q] Detach",
       "",
     }
     vim.bo[v.buf].modifiable = true
-    if v.rendered ~= v.seq or not v.tail then
-      for _, entry in ipairs(v.entries) do
-        vim.list_extend(header, entry.lines)
-      end
-      v.rendered = v.seq
-      v.tail = #header
+    if not v.tail then
       vim.api.nvim_buf_set_lines(v.buf, 0, -1, false, header)
+      v.tail = #header
     else
       vim.api.nvim_buf_set_lines(v.buf, 0, 1, false, { header[1] })
     end
-    vim.api.nvim_buf_set_lines(v.buf, v.tail, -1, false, v.draft or {})
+    if v.trim > 0 then
+      vim.api.nvim_buf_set_lines(v.buf, #header, #header + v.trim, false, {})
+      v.tail = v.tail - v.trim
+      v.trim = 0
+    end
+    -- Replace only the previous draft, inserting newly committed rows before it.
+    local append = {}
+    for index = v.rendered + 1, #v.entries do
+      vim.list_extend(append, v.entries[index].lines)
+    end
+    v.rendered = #v.entries
+    local committed = #append
+    if v.draft then
+      vim.list_extend(append, v.draft)
+    end
+    vim.api.nvim_buf_set_lines(v.buf, v.tail, -1, false, append)
+    v.tail = v.tail + committed
     vim.bo[v.buf].modifiable = false
     if follow then
       vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(v.buf), 0 })
@@ -147,6 +159,13 @@ local function lines(text)
   return vim.split(text:gsub("\r", ""), "\n", { plain = true })
 end
 
+local function reset(v)
+  v.entries = {}
+  v.bytes, v.seq, v.rendered, v.trim = 0, 0, 0, 0
+  v.anchor, v.draft, v.tail = nil, nil, nil
+  v.first = true
+end
+
 local function subscribe(v)
   if v.cancel then
     v.cancel()
@@ -157,81 +176,89 @@ local function subscribe(v)
   v.status = "Connecting"
   v.connected = false
   render(v)
-  v.cancel = M.request({ cmd = "rpc_watch", id = v.id, conv = v.conv }, function(f, err)
-    if views[v.id] ~= v or generation ~= v.generation then
-      return
-    end
-    if not f then
-      v.failure = err
-      v.status = err
-      if
-        v.connected
-        and not v.taking
-        and err == "Bridge disconnected"
-        and (not v.retry or vim.uv.now() - v.retry > 30000)
-      then
-        v.retry = vim.uv.now()
-        vim.defer_fn(function()
-          if views[v.id] == v and generation == v.generation and not v.connected and not v.taking then
-            subscribe(v)
-          end
-        end, 1000)
+  v.cancel = M.request(
+    { cmd = "rpc_watch", id = v.id, conv = v.conv, after = v.seq, anchor = v.anchor },
+    function(f, err)
+      if views[v.id] ~= v or generation ~= v.generation then
+        return
       end
-      v.connected = false
-      v.shared = false
-    elseif f.session then
-      local conv = (f.session.conversation or {}).id or ""
-      if v.connected and v.conv ~= "" and conv ~= v.conv then
-        v.status = "Conversation changed · reopen"
-        v.cancel()
+      if not f then
+        v.failure = err
+        v.status = err
+        if
+          v.connected
+          and not v.taking
+          and err == "Bridge disconnected"
+          and (not v.retry or vim.uv.now() - v.retry > 30000)
+        then
+          v.retry = vim.uv.now()
+          vim.defer_fn(function()
+            if views[v.id] == v and generation == v.generation and not v.connected and not v.taking then
+              subscribe(v)
+            end
+          end, 1000)
+        end
         v.connected = false
         v.shared = false
-      else
-        if not v.connected then
-          v.entries = {}
-          v.bytes = 0
+      elseif f.session then
+        local conv = (f.session.conversation or {}).id or ""
+        if v.connected and v.conv ~= "" and conv ~= v.conv then
+          v.status = "Conversation changed · reopen"
+          v.generation = v.generation + 1
+          v.unsent = nil
+          v.cancel()
+          v.connected = false
+          v.shared = false
+        else
+          if conv ~= v.conv then
+            v.unsent = nil
+          end
+          if f.reset or (v.conv ~= "" and conv ~= v.conv) then
+            reset(v)
+          end
+          if not v.connected then
+            v.draft = nil
+          end
+          v.connected = true
+          v.cwd = f.session.cwd or v.cwd
+          v.conv = conv
+          v.status = f.session.status_text or "Connected"
+        end
+      elseif f.reset then
+        reset(v)
+      elseif f.seq and f.seq > v.seq then
+        v.seq, v.anchor = f.seq, f.anchor
+        if f.role == "ASSISTANT" then
           v.draft = nil
-          v.seq = 0
-          v.tail = nil
         end
-        v.connected = true
-        v.cwd = f.session.cwd or v.cwd
-        v.conv = conv
-        v.status = f.session.status_text or "Connected"
-      end
-    elseif f.reset then
-      v.entries = {}
-      v.bytes = 0
-      v.seq = 0
-      v.draft = nil
-      v.tail = nil
-    elseif f.seq and f.seq > v.seq then
-      v.seq = f.seq
-      if f.role == "ASSISTANT" then
-        v.draft = nil
-      end
-      if f.text ~= "" then
-        local entry = lines(f.text)
-        table.insert(entry, 1, "## " .. f.role)
-        table.insert(entry, "")
-        table.insert(v.entries, { lines = entry, size = #f.text })
-        v.bytes = v.bytes + #f.text
-        while #v.entries > 1 and (#v.entries > 100 or v.bytes > 3 * 1024 * 1024) do
-          v.bytes = v.bytes - table.remove(v.entries, 1).size
+        if f.text ~= "" then
+          local entry = lines(f.text)
+          table.insert(entry, 1, "## " .. f.role)
+          table.insert(entry, "")
+          table.insert(v.entries, { lines = entry, size = #f.text, seq = f.seq, anchor = f.anchor, result = f.result })
+          v.bytes = v.bytes + #f.text
+          while #v.entries > 1 and (#v.entries > 100 or v.bytes > 3 * 1024 * 1024) do
+            local removed = table.remove(v.entries, 1)
+            v.bytes = v.bytes - removed.size
+            if v.rendered > 0 then
+              v.rendered = v.rendered - 1
+              v.trim = v.trim + #removed.lines
+            end
+          end
         end
+      elseif f.draft ~= nil then
+        v.draft = f.draft and lines(f.text) or nil
+        if f.status ~= "" then
+          v.status = f.status
+        end
+      elseif f.request then
+        v.status = f.resolved and "Connected" or "Action required in App"
+      elseif f.running ~= nil then
+        v.status = f.running and "Running" or "Connected"
       end
-    elseif f.draft ~= nil then
-      v.draft = f.draft and lines(f.text) or nil
-      if f.status ~= "" then
-        v.status = f.status
-      end
-    elseif f.request then
-      v.status = f.resolved and "Connected" or "Action required in App"
-    elseif f.running ~= nil then
-      v.status = f.running and "Running" or "Connected"
+      render(v)
     end
-    render(v)
-  end)
+  )
 end
 
 function M.detach(id)
@@ -255,8 +282,12 @@ function M.open(session, focus)
       vim.api.nvim_set_current_win(win)
     end
     if not existing.connected then
-      existing.conv = (session.conversation or {}).id or ""
-      existing.unsent = nil
+      local conv = (session.conversation or {}).id or ""
+      if conv ~= existing.conv then
+        existing.unsent = nil
+        reset(existing)
+      end
+      existing.conv = conv
       subscribe(existing)
     end
     return { ok = true, mode = "shared" }
@@ -281,11 +312,10 @@ function M.open(session, focus)
     id = id,
     tool = session.tool,
     conv = (session.conversation or {}).id or "",
-    entries = {},
-    bytes = 0,
-    first = true,
+
     generation = 0,
   }
+  reset(v)
   views[id] = v
   vim.api.nvim_create_autocmd("BufWipeout", {
     buffer = buf,
@@ -303,6 +333,41 @@ function M.open(session, focus)
   vim.keymap.set("n", "r", function()
     subscribe(v)
   end, { buffer = buf })
+  vim.keymap.set("n", "<CR>", function()
+    if v.pending or not v.connected then
+      return
+    end
+    local row = vim.api.nvim_win_get_cursor(0)[1] - 3
+    if row <= 0 then
+      return
+    end
+    for _, entry in ipairs(v.entries) do
+      row = row - #entry.lines
+      if row <= 0 then
+        if not entry.result then
+          return
+        end
+        local generation = v.generation
+        M.request(
+          { cmd = "rpc_result", id = id, conv = v.conv, after = entry.seq, anchor = entry.anchor },
+          function(resp, err)
+            if views[id] ~= v or generation ~= v.generation or vim.api.nvim_get_current_buf() ~= buf then
+              return
+            end
+            if not resp then
+              return Util.warn(err)
+            end
+            vim.lsp.util.open_floating_preview(lines(resp.status.output), "plaintext", {
+              border = "rounded",
+              max_height = math.floor(vim.o.lines * 0.6),
+              max_width = math.floor(vim.o.columns * 0.8),
+            })
+          end
+        )
+        return
+      end
+    end
+  end, { buffer = buf })
   vim.keymap.set("n", "t", function()
     if not v.connected or v.sending or v.taking then
       return
@@ -315,10 +380,10 @@ function M.open(session, focus)
     then
       return Util.warn("No resumable conversation or registered editor")
     end
-    local tool = require("sidekick.config").tools()[v.tool]
-    local saved = { tool = v.tool, cwd = v.cwd, conversation = { id = v.conv, provider = v.tool, resumable = true } }
-    if not tool or vim.fn.executable(tool.cmd[1]) ~= 1 or not require("sidekick.cli.resume").command(tool, saved) then
-      return Util.warn("No exact local resume command")
+    local check =
+      require("sidekick.cli.remote_bridge").can_resume({ tool = v.tool, cwd = v.cwd, conversation_id = v.conv })
+    if not check.ok then
+      return Util.warn(check.error)
     end
     if vim.fn.confirm("Stop the App process and resume in this editor?", "&Take over\n&Cancel", 2) ~= 1 then
       return
@@ -348,14 +413,26 @@ function M.open(session, focus)
       v.shared = true
       render(v)
     end
-    local conv = v.conv
+    local conv, generation = v.conv, v.generation
     vim.ui.input({ prompt = "Send to " .. v.tool .. ": ", default = v.unsent }, function(text)
-      if not text or vim.trim(text) == "" or views[id] ~= v or not v.connected or conv ~= v.conv or v.sending then
+      if
+        not text
+        or vim.trim(text) == ""
+        or views[id] ~= v
+        or not v.connected
+        or conv ~= v.conv
+        or v.sending
+        or v.taking
+        or generation ~= v.generation
+      then
         return
       end
       v.sending = true
       M.request({ cmd = "rpc_send", id = id, conv = conv, text = text }, function(resp, err)
         v.sending = false
+        if views[id] ~= v or conv ~= v.conv then
+          return
+        end
         if resp then
           v.unsent = nil
         else

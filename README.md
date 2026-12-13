@@ -803,6 +803,8 @@ Provider transcripts and live agents remain available.
 App sessions use the local Bridge control socket with owner-only permissions. Set `SIDEKICK_BRIDGE_SOCKET`
 to override the default path. Update both the plugin and Bridge for live RPC support.
 The shared view starts read-only and receives the latest 40 messages and streaming updates.
+On reconnect, Sidekick requests messages after the last verified message. If that message has changed, it reloads the latest 40 messages.
+Press `<CR>` on a tool result to inspect its output (up to 128 KiB).
 Press `i` to confirm shared input, `t` to request an idle conversation handoff, `r` to reconnect, or `q` to detach.
 Approvals remain in the App. A native handoff stops the original runner after checking the target.
 If opening fails, the Bridge attempts to resume the original conversation. Sharing leaves the runner in place.

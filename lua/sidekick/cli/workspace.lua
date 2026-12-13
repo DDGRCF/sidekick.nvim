@@ -13,9 +13,6 @@ local M = {
   --- every save so a transient failure (provider writer conflict, a cwd that is
   --- momentarily unmounted) never deletes the only record of them.
   retain = {},
-  --- Minimal panel metadata for retained agents so `merge_retained` can still
-  --- emit a valid panel even when the editor currently has no open Sidekick panels.
-  retain_panels = {},
 }
 
 local state_key = "cli-workspace"
@@ -70,32 +67,10 @@ local function blocked_message(tool, reason)
   )
 end
 
-local function panel_template_for(key, panel_id, saved_panels)
-  if type(saved_panels) ~= "table" then
-    return nil
-  end
-  for _, p in ipairs(saved_panels) do
-    if type(p) == "table" and type(p.tab) == "table" then
-      if (panel_id and p.tab.id == panel_id) or (type(p.order) == "table" and vim.tbl_contains(p.order, key)) then
-        return {
-          tab = vim.deepcopy(p.tab),
-          layout = p.layout,
-          sizes = type(p.sizes) == "table" and vim.deepcopy(p.sizes) or {},
-          pinned = type(p.pinned) == "table" and vim.deepcopy(p.pinned) or {},
-        }
-      end
-    end
-  end
-end
-
----@param agent sidekick.cli.WorkspaceAgent
----@param saved_panels? sidekick.cli.WorkspacePanel[]
-local function remember_retained(agent, saved_panels)
+local function remember_retained(agent)
   local copy = vim.deepcopy(agent)
-  local tmpl = panel_template_for(copy.key, copy.panel_id, saved_panels)
-  if tmpl and tmpl.tab and type(tmpl.tab.id) == "string" and tmpl.tab.id ~= "" then
-    copy.panel_id = copy.panel_id or tmpl.tab.id
-    M.retain_panels[copy.panel_id] = tmpl
+  if M.owned then
+    M.owned[agent.key] = nil
   end
   for i, existing in ipairs(M.retain) do
     if existing.key == copy.key then
@@ -199,63 +174,54 @@ function M.snapshot()
   return { version = version, saved_at = os.time(), agents = agents, panels = panels }
 end
 
---- Agents that were present in the previous snapshot but are not running now are
---- put back, together with the panel they belonged to. Restoring is best-effort:
---- a blocked agent must survive the save that follows it, otherwise one writer
---- conflict silently erases the conversation from every future start.
----@param state sidekick.cli.WorkspaceState
----@return sidekick.cli.WorkspaceState
-local function merge_retained(state)
-  if vim.tbl_isempty(M.retain) then
-    return state
-  end
-  local present = {}
-  for _, agent in ipairs(state.agents) do
-    present[agent.key] = true
-  end
-  local panels = {}
-  for _, panel in ipairs(state.panels) do
-    panels[panel.tab.id] = panel
-  end
-  for _, agent in ipairs(M.retain) do
-    if not present[agent.key] then
-      present[agent.key] = true
-      local copy = vim.deepcopy(agent)
-      local tmpl = copy.panel_id and M.retain_panels[copy.panel_id] or nil
-      local panel = panels[copy.panel_id or ""]
-      if not panel then
-        local panel_id = copy.panel_id
-          or (tmpl and tmpl.tab and tmpl.tab.id)
-          or Session.instance("retained-" .. copy.key)
-        panel = {
-          tab = {
-            id = panel_id,
-            index = (tmpl and tmpl.tab and tmpl.tab.index) or (#state.panels + 1),
-            cwd = (tmpl and tmpl.tab and tmpl.tab.cwd) or copy.cwd,
-          },
-          order = {},
-          pinned = {},
-          layout = (tmpl and tmpl.layout) or Config.cli.win.layout,
-          sizes = (tmpl and type(tmpl.sizes) == "table") and vim.deepcopy(tmpl.sizes) or {},
-        }
-        state.panels[#state.panels + 1] = panel
-        panels[panel.tab.id] = panel
+-- Keep the critical section short: no process discovery, callbacks or
+-- coroutine yields between reading and atomically replacing the snapshot.
+local function transaction(fn)
+  local dir = vim.fn.stdpath("state") .. "/sidekick"
+  vim.fn.mkdir(dir, "p")
+  local path = dir .. "/cli-workspace.lock"
+  local release
+  local ok, ffi = pcall(require, "ffi")
+  if ok and ffi.os ~= "Windows" then
+    ffi.cdef("int flock(int fd, int operation);")
+    local fd, err = vim.uv.fs_open(path, "a", 384)
+    if not fd then
+      return nil, err
+    end
+    for _ = 1, 40 do
+      if ffi.C.flock(fd, 6) == 0 then -- LOCK_EX | LOCK_NB, released on close or crash
+        release = function()
+          vim.uv.fs_close(fd)
+        end
+        break
       end
-      copy.panel_id = copy.panel_id or panel.tab.id
-      if not vim.tbl_contains(panel.order, copy.key) then
-        panel.order[#panel.order + 1] = copy.key
+      vim.uv.sleep(1)
+    end
+    if not release then
+      vim.uv.fs_close(fd)
+    end
+  else
+    for _ = 1, 40 do
+      if vim.uv.fs_mkdir(path .. ".d", 448) then
+        release = function()
+          vim.uv.fs_rmdir(path .. ".d")
+        end
+        break
       end
-      if tmpl and type(tmpl.pinned) == "table" and tmpl.pinned[copy.key] == true then
-        panel.pinned = panel.pinned or {}
-        panel.pinned[copy.key] = true
-      end
-      state.agents[#state.agents + 1] = copy
+      vim.uv.sleep(1)
     end
   end
-  table.sort(state.agents, function(a, b)
-    return a.key < b.key
+  if not release then
+    return nil, "workspace busy"
+  end
+  local success, result, err = pcall(function()
+    return fn(Util.get_state(state_key))
   end)
-  return state
+  release()
+  if not success then
+    return nil, result
+  end
+  return result, err
 end
 
 local function matches(session, saved)
@@ -275,12 +241,11 @@ end
 
 ---@param saved sidekick.cli.WorkspaceAgent
 ---@param discovered sidekick.cli.Session[]
----@param saved_panels? sidekick.cli.WorkspacePanel[]
 ---@return sidekick.cli.Terminal?
 ---@return string? error
 ---@return string? mode
 ---@return string? reason
-local function restore_agent(saved, discovered, saved_panels)
+local function restore_agent(saved, discovered)
   for _, field in ipairs({ "key", "tool", "cwd", "backend", "instance_id" }) do
     if type(saved[field]) ~= "string" or saved[field] == "" then
       return nil, ("invalid saved agent field `%s`"):format(field)
@@ -430,7 +395,7 @@ local function restore_agent(saved, discovered, saved_panels)
       Util.warn(("Native `%s` resume verification failed: %s"):format(saved_copy.tool, reason or "unknown"))
     end
     if not dropped then
-      remember_retained(retained, saved_panels)
+      remember_retained(retained)
     end
     if Config.cli.workspace.enabled and Config.cli.workspace.autosave and not M.restoring then
       M.save({ silent = true })
@@ -556,46 +521,55 @@ function M.save(opts)
   for _, agent in ipairs(state.agents) do
     owned[agent.key] = true
   end
-  state = merge_retained(state)
-  -- Merge directly from the latest disk copy. Never take ownership of tabs
-  -- opened in another editor merely because they were present on disk.
-  local previous = Util.get_state(state_key)
-  if previous and not validate(previous) then
-    local present, panels = {}, {}
-    for _, agent in ipairs(state.agents) do
-      present[agent.key] = true
-    end
-    for _, panel in ipairs(state.panels) do
-      panels[panel.tab.id] = panel
-    end
-    local keep = {}
-    for _, agent in ipairs(previous.agents) do
-      if not present[agent.key] and not (M.owned or {})[agent.key] then
-        keep[agent.key] = true
-        table.insert(state.agents, agent)
+  local ok, err = transaction(function(previous)
+    -- Merge directly from the latest disk copy. Never take ownership of tabs
+    -- opened in another editor merely because they were present on disk.
+    if previous and not validate(previous) then
+      local present, panels = {}, {}
+      for _, agent in ipairs(state.agents) do
+        present[agent.key] = true
       end
-    end
-    for _, old in ipairs(previous.panels) do
-      local panel = panels[old.tab.id]
-      for _, key in ipairs(old.order) do
-        if keep[key] then
-          if not panel then
-            panel = vim.tbl_extend("force", old, { order = {}, pinned = {} })
-            if not keep[panel.active] then
-              panel.active = nil
-            end
-            panels[old.tab.id] = panel
-            table.insert(state.panels, panel)
+      for _, panel in ipairs(state.panels) do
+        panels[panel.tab.id] = panel
+      end
+      local retry = {}
+      for _, a in ipairs(M.retain) do
+        retry[a.key] = a
+      end
+      local keep = {}
+      for _, agent in ipairs(previous.agents) do
+        if not present[agent.key] and not (M.owned or {})[agent.key] then
+          local failed = retry[agent.key]
+          if failed and failed.restore_blocked and vim.deep_equal(failed.conversation, agent.conversation) then
+            agent.restore_blocked = true
+            agent.blocked_count = math.max(failed.blocked_count or 0, agent.blocked_count or 0)
           end
-          table.insert(panel.order, key)
-          if old.pinned and old.pinned[key] then
-            panel.pinned[key] = true
+          keep[agent.key] = true
+          table.insert(state.agents, agent)
+        end
+      end
+      for _, old in ipairs(previous.panels) do
+        local panel = panels[old.tab.id]
+        for _, key in ipairs(old.order) do
+          if keep[key] then
+            if not panel then
+              panel = vim.tbl_extend("force", old, { order = {}, pinned = {} })
+              if not keep[panel.active] then
+                panel.active = nil
+              end
+              panels[old.tab.id] = panel
+              table.insert(state.panels, panel)
+            end
+            table.insert(panel.order, key)
+            if old.pinned and old.pinned[key] then
+              panel.pinned[key] = true
+            end
           end
         end
       end
     end
-  end
-  local ok, err = Util.set_state(state_key, state)
+    return Util.set_state(state_key, state)
+  end)
   if not ok then
     Util.error("Failed to save Sidekick workspace: " .. tostring(err))
     return nil, err
@@ -723,7 +697,7 @@ end
 ---@param saved sidekick.cli.WorkspaceState
 ---@param keys table<string,boolean>
 ---@param silent? boolean
-local function discard_agents(saved, keys, silent)
+local function discard_agents(saved, keys)
   if vim.tbl_isempty(keys) then
     return true
   end
@@ -743,15 +717,36 @@ local function discard_agents(saved, keys, silent)
       end
     end
   end
-  -- A dropped agent must not be merged back by the next save.
-  M.retain = vim.tbl_filter(function(agent)
-    return not keys[agent.key]
-  end, M.retain)
-  local ok, err = Util.set_state(state_key, saved)
-  if not ok and not silent then
-    Util.error("Failed to discard unresumable Sidekick agents: " .. tostring(err))
+end
+
+-- Apply only changes to records that still describe the same conversation.
+local function persist_restore(agents, discarded)
+  local attempted = {}
+  for _, a in ipairs(agents) do
+    if not a._remote then
+      attempted[a.key] = a
+    end
   end
-  return ok
+  return transaction(function(latest)
+    if not latest then
+      return true
+    end
+    local invalid = validate(latest)
+    if invalid then
+      return nil, invalid
+    end
+    local remove = {}
+    for _, a in ipairs(latest.agents) do
+      local update = attempted[a.key]
+      if update and update.instance_id == a.instance_id and vim.deep_equal(a.conversation, update.conversation) then
+        remove[a.key] = discarded[a.key]
+        a.restore_blocked = update.restore_blocked
+        a.blocked_count = update.blocked_count
+      end
+    end
+    discard_agents(latest, remove)
+    return Util.set_state(state_key, latest)
+  end)
 end
 
 local function is_blank_tab(tab)
@@ -943,7 +938,7 @@ function M.restore(opts)
         agent._runtime_sid = nil
         agent_ok, mode, reason = true, "blocked", "active_writer"
       else
-        agent_ok, terminal, err, mode, reason = pcall(restore_agent, agent, discovered, saved.panels)
+        agent_ok, terminal, err, mode, reason = pcall(restore_agent, agent, discovered)
       end
       if agent_ok and terminal then
         M.owned = M.owned or {}
@@ -1001,28 +996,17 @@ function M.restore(opts)
       end
     end
 
-    -- These entries can never be resumed after the process has exited. Persist
-    -- their removal before restoring panels so they cannot fail on every startup.
-    local discarded_ok = discard_agents(saved, discarded, silent)
-
-    -- Everything the restore could not bring up is retained verbatim, so the
-    -- autosave that follows cannot delete the only record of a conversation that
-    -- failed for a transient reason. Agents that were restored successfully are
-    -- deliberately absent: closing one must remove it for good. The block
-    -- ceiling and `:Sidekick cli workspace clear` bound how long a permanently
-    -- broken entry can survive.
-    M.retain = {}
-    M.retain_panels = {}
-    for _, agent in ipairs(saved.agents or {}) do
-      if not restored[agent.key] then
-        remember_retained(agent, saved.panels)
+    local discarded_ok, write_err = true, nil
+    if block_state_changed or next(discarded) then
+      discarded_ok, write_err = persist_restore(agents, discarded)
+      if not discarded_ok then
+        Util.error("Failed to update Sidekick workspace: " .. tostring(write_err))
       end
     end
-
-    if block_state_changed then
-      local blocks_ok, blocks_err = Util.set_state(state_key, saved)
-      if not blocks_ok and not silent then
-        Util.error("Failed to persist blocked Sidekick agents: " .. tostring(blocks_err))
+    M.retain = {}
+    for _, agent in ipairs(agents) do
+      if not restored[agent.key] and not discarded[agent.key] and not agent._remote then
+        remember_retained(agent)
       end
     end
 
@@ -1078,7 +1062,7 @@ function M.restore(opts)
         -- the next start can try again instead of losing the conversation.
         for _, agent in ipairs(saved.agents or {}) do
           if agent.key == key then
-            remember_retained(agent, saved.panels)
+            remember_retained(agent)
             break
           end
         end
@@ -1142,10 +1126,9 @@ function M.restore(opts)
     end
     -- A crash mid-restore must not let the next save erase every saved agent.
     M.retain = {}
-    M.retain_panels = {}
-    for _, agent in ipairs(saved.agents or {}) do
+    for _, agent in ipairs(agents) do
       if not restored[agent.key] then
-        remember_retained(agent, saved.panels)
+        remember_retained(agent)
       end
     end
     M.partial = true
@@ -1199,40 +1182,48 @@ function M.clear(opts)
   if M.restoring then
     return Util.warn("Wait for the restore to finish")
   end
-  if opts and opts.scope ~= "all" then
-    local saved = Util.get_state(state_key)
-    if validate(saved) then
-      return Util.warn("No compatible workspace")
+  opts = opts or {}
+  local cwd, matches = M.scope(opts)
+  if
+    opts.scope == "all" and vim.fn.confirm("Clear saved layouts for all directories?", "&Clear all\n&Cancel", 2) ~= 1
+  then
+    return
+  end
+  local count = 0
+  local ok, err = transaction(function(saved)
+    if not saved then
+      return true
     end
-    local cwd, matches = M.scope(opts)
+    if opts.scope == "all" then
+      Util.del_state(state_key)
+      return Util.get_state(state_key) == nil, "delete failed"
+    end
+    local invalid = validate(saved)
+    if invalid then
+      return nil, invalid
+    end
     local keys = {}
     for _, a in ipairs(saved.agents) do
       if matches(a.cwd) then
         keys[a.key] = true
       end
     end
-    saved.panels = vim.tbl_filter(function(panel)
-      return not (
-        panel.tab.cwd
-        and matches(panel.tab.cwd)
-        and vim.iter(panel.order):all(function(key)
-          return keys[key]
-        end)
-      )
+    count = vim.tbl_count(keys)
+    discard_agents(saved, keys)
+    saved.panels = vim.tbl_filter(function(p)
+      return #p.order > 0 or not (p.tab.cwd and matches(p.tab.cwd))
     end, saved.panels)
-    if not next(keys) then
-      return Util.set_state(state_key, saved)
-    end
-    if discard_agents(saved, keys, false) then
-      Util.info(("Cleared %d saved agents under %s"):format(vim.tbl_count(keys), cwd))
-    end
-    return
+    return Util.set_state(state_key, saved)
+  end)
+  if not ok then
+    return Util.error("Could not clear workspace: " .. tostring(err))
   end
-  Util.del_state(state_key)
-  M.retain = {}
-  M.retain_panels = {}
-  M.partial = false
-  Util.info("Cleared the saved Sidekick workspace")
+  M.retain = vim.tbl_filter(function(a)
+    return not matches(a.cwd)
+  end, M.retain)
+  Util.info(
+    opts.scope == "all" and "Cleared all saved layouts" or ("Cleared %d saved agents under %s"):format(count, cwd)
+  )
 end
 
 local function flush_restore_waiters()
