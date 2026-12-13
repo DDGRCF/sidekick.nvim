@@ -30,6 +30,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Android 会话、附件和全屏预览的传输提示与复制成功共用同一提示栏，保留查看、重试和请重发操作。历史失败记录不再反复弹出。
 - 工作区清理默认只作用于当前目录，全局清理需要确认。并发保存和分批恢复按最新快照合并，避免覆盖其他编辑器的修改或复活已清理的记录。
 - Neovim 批量连接后台会话只扫描一次。连接成功后才回复 App，移交期间阻止并发发送、压缩和审批写入。
 - 共享视图重连按游标补齐消息，历史改写时重新加载。增量显示回复和工具执行结果，按回车按需展开输出。
