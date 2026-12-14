@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- Android 待发送引用与附件在输入框上方共用一行，可横滑、预览和单独移除。聊天气泡内引用最多显示两行摘要，点击回到原消息，未找到时查看摘录。
 - Android 设置新增「会话诊断」，仅在内存保留最近 120 条收发与显示记录，可复制或清除。Bridge 按请求编号记录接收与结果，汇总流式消息并记录历史重置。
 - Neovim 统一选择本地、后台、App 和历史会话，支持按目录、项目或所选记录分批恢复。普通终端分离时隐藏面板并保留进程。
 - App 和 Neovim 可通过本机 Bridge 共享实时对话，确认后发送或接管空闲会话。移交前检查编辑器能力，启动失败时尝试恢复原对话。
@@ -31,6 +32,8 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Android 终端长按选区高亮，复制空白不再覆盖剪贴板，选中时底栏可直接粘贴，返回键取消选择。
+- Bridge 历史分页仅复制目标窗口，按估算体积淘汰历史缓存，OpenCode 恢复长对话时只加载一次记录。
 - Pi 停止后忽略迟到的启动与草稿事件，避免已结束的会话再次显示运行中。
 - App 与 Neovim 共用 RPC 窗口订阅，移除全量订阅回退和翻页猜测轮次。下载进度按工作区完整路径关联，进度刷新复用已定位的消息。
 - 终端会话不再按目录下最近活动的记录猜测对话，聊天按消息序号保留连续同文输入，ACP 分开处理会话授权和始终允许。
