@@ -32,6 +32,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- 工作站切到 Rust Bridge 和 Relay，更新脚本与 Neovim 控制入口同步切换。Android 工具详情只按点击展开，修复 Codex 的结束状态、上下文恢复以及跨工具额度读取。
 - Android 修复视频预览在界面重组时提前停止播放器的问题，区分下载、校验和准备播放，打开超时后可重试。
 - Codex 手动压缩期间的消息按顺序暂存，压缩回合成功结束后合并为一次提交，失败或中断时提示未发送。
 - Android 终端长按选区高亮，复制空白不再覆盖剪贴板，选中时底栏可直接粘贴，返回键取消选择。

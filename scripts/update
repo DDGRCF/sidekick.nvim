@@ -2,29 +2,28 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEPLOY_TMP="/tmp/sidekick-deploy"
 TARGET=""
 HOST="${RELAY_HOST:-jdserver}"
 DEVICE_FILTER=""
 SKIP_TESTS=0
 NO_INSTALL=0
 BUILD_VARIANT="debug"
-GO_TESTED=0
+RUST_BUILT=0
 
 usage() {
   cat <<'EOF'
 Usage: ./scripts/update <relay|bridge|server|android|all> [options]
 
 Targets:
-  relay     Build static linux/amd64 sidekick-relay (with admin-ui) and atomic-deploy to jdserver
+  relay     Build Rust sidekick-relay and atomic-deploy to jdserver
   bridge    Build sidekick-bridge and restart local user systemd daemon
-  server    Update both relay and bridge (runs Go tests/lint at most once)
+  server    Update both relay and bridge (runs Rust verification at most once)
   android   Verify proto/UI, run Gradle test + assemble APK (debug by default), and install via ADB
   all       Run server + android
 
 Options:
   --release       Build signed Android release APK (assembleRelease) instead of debug
-  --skip-tests    Skip Go unit tests / golangci-lint and Gradle unit tests (still builds & verifies health)
+  --skip-tests    Skip Rust verification and Gradle unit tests (still builds & verifies health)
   --no-install    Build Android APK without ADB install/push
   --host <name>   SSH host for relay deployment (default: jdserver)
   --device <pat>  Match specific ADB device model/serial (e.g. V2419A)
@@ -96,83 +95,39 @@ check_proto_sync() {
   "$REPO_ROOT/app/android/scripts/sync-proto.sh" --check
 }
 
-run_go_checks() {
-  if [[ "$SKIP_TESTS" -eq 1 || "$GO_TESTED" -eq 1 ]]; then
-    return 0
-  fi
-  local go_jobs="${GO_JOBS:-2}"
-  log "Running Go tests (-race) & golangci-lint (jobs: $go_jobs)"
+build_rust() {
+  if [[ "$RUST_BUILT" -eq 1 ]]; then return 0; fi
+  check_proto_sync
   (
     cd "$REPO_ROOT/app/server"
-    GOMAXPROCS="$go_jobs" run_low_prio go test -race -p "$go_jobs" -parallel "$go_jobs" ./...
-    GOMAXPROCS="$go_jobs" run_low_prio golangci-lint run --concurrency "$go_jobs"
+    export PATH="$HOME/.cargo/bin:$PATH"
+    if [[ "$SKIP_TESTS" -ne 1 ]]; then make verify; fi
+    make release-build
   )
-  GO_TESTED=1
+  RUST_BUILT=1
 }
 
 update_relay() {
-  check_proto_sync
-  run_go_checks
-
-  mkdir -p "$DEPLOY_TMP"
-  local git_sha version_tag go_jobs
-  git_sha="$(git -C "$REPO_ROOT/app/server" rev-parse --short HEAD 2>/dev/null || echo dev)"
-  version_tag="$(date +%Y%m%d)-${git_sha}"
-  go_jobs="${GO_JOBS:-2}"
-
-  log "Building admin-ui & static sidekick-relay ($version_tag, jobs: $go_jobs)"
-  (
-    cd "$REPO_ROOT/app/server"
-    run_low_prio make admin-ui
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOMAXPROCS="$go_jobs" run_low_prio go build -p "$go_jobs" \
-      -ldflags "-s -w -X main.version=${version_tag}" \
-      -o "$DEPLOY_TMP/sidekick-relay" ./cmd/sidekick-relay
-  )
-
-  log "Atomic upload & restart sidekick-relay on $HOST"
-  scp "$DEPLOY_TMP/sidekick-relay" "${HOST}:/usr/local/bin/.sidekick-relay.new"
-  ssh "$HOST" 'chmod 755 /usr/local/bin/.sidekick-relay.new && mv -f /usr/local/bin/.sidekick-relay.new /usr/local/bin/sidekick-relay && systemctl restart sidekick-relay && sleep 1 && systemctl is-active sidekick-relay'
-
-  local public_url
-  public_url="$(ssh "$HOST" "awk -F'\"' '/^public_url[[:space:]]*=/{print \$2; exit}' /etc/sidekick-relay/relay.toml" || true)"
-  if [[ -n "$public_url" ]]; then
-    log "Verifying ${public_url}/auth/relay"
-    curl -sf "${public_url%/}/auth/relay"
-    echo ""
-  else
-    log "Warning: public_url not found in $HOST:/etc/sidekick-relay/relay.toml"
-  fi
+  build_rust
+  local remote_dir=/usr/local/lib/oms-v3
+  local staged
+  staged="$(ssh "$HOST" "mktemp $remote_dir/.sidekick-relay.XXXXXXXX")"
+  [[ "$staged" =~ ^/usr/local/lib/oms-v3/\.sidekick-relay\.[a-zA-Z0-9]{8}$ ]] || return 1
+  scp "$REPO_ROOT/app/server/target/release/sidekick-relay" "$HOST:$staged"
+  ssh "$HOST" "chmod 755 '$staged' && mv -f '$staged' '$remote_dir/sidekick-relay' && systemctl restart oms-v3-relay && sleep 1 && systemctl is-active oms-v3-relay"
 }
 
 update_bridge() {
-  run_go_checks
-
-  local go_jobs="${GO_JOBS:-2}"
-  log "Building sidekick-bridge (jobs: $go_jobs)"
-  (
-    cd "$REPO_ROOT/app/server"
-    GO_JOBS="$go_jobs" run_low_prio make build
-  )
-
-  log "Restarting local sidekick bridge systemd user service"
-  local unit=""
-  if systemctl --user is-active --quiet sidekick-bridge.service 2>/dev/null || systemctl --user cat sidekick-bridge.service >/dev/null 2>&1; then
-    unit="sidekick-bridge.service"
-    systemctl --user restart "$unit"
-  elif systemctl --user is-active --quiet sidekick-local-bridge.service 2>/dev/null || systemctl --user cat sidekick-local-bridge.service >/dev/null 2>&1; then
-    unit="sidekick-local-bridge.service"
-    systemctl --user restart "$unit"
-  else
-    unit="sidekick-local-bridge.service"
-    mkdir -p "$HOME/.local/state/sidekick-bridge"
-    systemd-run --user --unit=sidekick-local-bridge \
-      --property="StandardOutput=append:$HOME/.local/state/sidekick-bridge/bridge.log" \
-      --property="StandardError=append:$HOME/.local/state/sidekick-bridge/bridge.log" \
-      "$REPO_ROOT/app/server/bin/sidekick-bridge" serve
-  fi
-
-  systemctl --user is-active "$unit"
-  systemctl --user show -p MainPID,ActiveState,SubState "$unit" --no-pager
+  build_rust
+  local dir="$HOME/.local/lib/oms-v3"
+  local staged
+  systemctl --user cat oms-v3-bridge >/dev/null
+  staged="$(mktemp "$dir/.sidekick-bridge.XXXXXXXX")"
+  install -m 700 "$REPO_ROOT/app/server/target/release/sidekick-bridge" "$staged"
+  mv -f "$staged" "$dir/sidekick-bridge"
+  systemctl --user restart oms-v3-bridge
+  sleep 1
+  systemctl --user is-active oms-v3-bridge
 }
 
 find_jdk() {
@@ -258,7 +213,7 @@ update_android() {
 
   local jdk max_workers
   jdk="$(find_jdk)"
-  max_workers="${GRADLE_MAX_WORKERS:-2}"
+  max_workers="${GRADLE_MAX_WORKERS:-1}"
   log "Running Gradle $gradle_assemble (JDK: $jdk, max-workers: $max_workers)"
   local -a gradle_tasks=("$gradle_assemble")
   if [[ "$SKIP_TESTS" -ne 1 ]]; then
@@ -304,13 +259,6 @@ update_android() {
   if [[ -z "$tid" ]]; then
     log "No connected ADB device${DEVICE_FILTER:+ matching '$DEVICE_FILTER'}; skipping install"
     return 0
-  fi
-
-  local bridge_url
-  bridge_url="$(awk -F'"' '/^relay_url[[:space:]]*=/{print $2; exit}' "$HOME/.config/sidekick-bridge/config.toml" 2>/dev/null || true)"
-  if [[ "$bridge_url" =~ ^https?://(127\.0\.0\.1|localhost)(:[0-9]+)? ]]; then
-    log "Local bridge relay_url ($bridge_url) detected; setting adb reverse tcp:18090"
-    "$adb_bin" -t "$tid" reverse tcp:18090 tcp:18090 || true
   fi
 
   log "Installing $BUILD_VARIANT APK onto ADB transport_id=$tid"

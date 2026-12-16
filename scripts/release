@@ -203,5 +203,5 @@ if command -v gh >/dev/null 2>&1; then
   echo "==> GitHub Release $TAG created"
 else
   echo "gh CLI missing: tag is local only. push with:" >&2
-  echo "  git -C app/android push origin master && git -C app/android push origin $TAG" >&2
+  echo "  git -C app/android push origin rust && git -C app/android push origin $TAG" >&2
 fi

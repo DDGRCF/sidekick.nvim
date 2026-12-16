@@ -10,7 +10,7 @@ local function socket()
   local path = vim.env.SIDEKICK_BRIDGE_SOCKET
   if not path or path == "" then
     local dir = vim.env.XDG_RUNTIME_DIR
-    path = dir and dir ~= "" and (dir .. "/sidekick-bridge.sock")
+    path = dir and dir ~= "" and (dir .. "/oms-v3/bridge.sock")
       or ("%s/sidekick-bridge-%d.sock"):format(vim.uv.os_tmpdir(), vim.uv.getuid())
   end
   local st = vim.uv.fs_lstat(path)

@@ -20,11 +20,11 @@
 - Diff logic changes require tests in `tests/diff_spec.lua`; status reporting changes in `tests/status_spec.lua`.
 - Tests: `mini.test` assertions, table-driven where combinatorial. Stub Neovim APIs and restore them in `after_each`; use `debug.setupvalue` for upvalue-bound helpers. Stub `Config.get_client` or `vim.lsp` methods — never `vim.lsp._set_clients`.
 - CI is headless and network-blocked: no third-party fetches in stubs or fixtures.
-- Bridge media behaviour (`app/server/internal/bridge/media*.go`: extension allowlist, size caps, upload dir) is mirrored in `skills/` — change the matching `SKILL.md` and `CHANGELOG.md` in the same commit.
+- Bridge media behaviour (`app/server/src/bridge/media.rs`: extension allowlist, size caps, upload dir) is mirrored in `skills/` — change the matching `SKILL.md` and `CHANGELOG.md` in the same commit.
 
 ## Paths
 
-- Remote sync (phone ↔ relay ↔ bridge): read `app/docs/remote-sync-design.md` (master), `remote-sync-server.md` (Go), `remote-sync-android.md` (Kotlin) before touching `app/server` or `app/android`.
+- Remote sync (phone ↔ relay ↔ bridge): read `app/server/docs/design-v3.md` (Rust), `app/server/AGENTS.md` and `app/docs/remote-sync-android.md` (Kotlin) before touching `app/server` or `app/android`.
 - Release & update: `./scripts/update <relay|bridge|server|android|all>` (`--release` for a signed APK); versioned releases use `./scripts/release`. Details: `app/docs/update-workflow.md`.
 - `skills/` – bridge media agent skills（发布用，安装 / 结构见 `skills/README.md`）· `.agents/skills/` – 本地开发 skills（agy-frontend / unslop / unslop-anything）
 - `lua/sidekick/nes/diff.lua` – diff core
