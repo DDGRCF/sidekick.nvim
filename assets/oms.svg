@@ -1,23 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512" role="img" aria-label="OMS">
   <defs>
     <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="27" y1="18" x2="80" y2="90">
-      <stop offset="0" stop-color="#303444"/>
-      <stop offset="0.5" stop-color="#141722"/>
-      <stop offset="1" stop-color="#090A11"/>
+      <stop offset="0" stop-color="#183C36"/>
+      <stop offset="0.5" stop-color="#0A211F"/>
+      <stop offset="1" stop-color="#040E10"/>
     </linearGradient>
     <linearGradient id="base" gradientUnits="userSpaceOnUse" x1="30" y1="73" x2="56" y2="50">
-      <stop offset="0" stop-color="#FF8754"/>
-      <stop offset="0.45" stop-color="#FF4D2A"/>
-      <stop offset="1" stop-color="#8B1517"/>
+      <stop offset="0" stop-color="#3DF8B0"/>
+      <stop offset="0.45" stop-color="#0AC784"/>
+      <stop offset="1" stop-color="#03563E"/>
     </linearGradient>
     <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="31" y1="32" x2="60" y2="57">
-      <stop offset="0" stop-color="#FFEDAE"/>
-      <stop offset="0.46" stop-color="#FFB950"/>
-      <stop offset="1" stop-color="#FF7425"/>
+      <stop offset="0" stop-color="#BBFFE2"/>
+      <stop offset="0.46" stop-color="#5EFFBF"/>
+      <stop offset="1" stop-color="#19D995"/>
     </linearGradient>
     <linearGradient id="cursor" gradientUnits="userSpaceOnUse" x1="55" y1="66" x2="77" y2="76">
       <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#CBD2E7"/>
+      <stop offset="1" stop-color="#D1FAE5"/>
     </linearGradient>
   </defs>
   <rect x="18" y="18" width="72" height="72" rx="17" fill="url(#ink)"/>
