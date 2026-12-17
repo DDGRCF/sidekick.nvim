@@ -33,6 +33,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- 统一更新入口的低内存编译、Android 定向回归和签名来源、Rust 容器验收及逐服务失败回滚，支持只构建和延迟切换 Bridge。
 - 工作站全局简报按生成顺序流式展示 Markdown，取消逐行占位回填，增量更新按批次复用已完成的简报。
 - Codex 模型选择接入可见目录与思考强度。链接下载进度条独立排版，多文件下载可区分，Agent 版本更新收进默认星标旁的图标。
 - 修复 Codex 和 Claude 对话中用户消息错位、Chat 误显示终端模式、执行提示提前消失以及问答卡片前重复展示问题清单。

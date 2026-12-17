@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Run on the target host. The candidate, current binary and backup share a filesystem.
+set -euo pipefail
+umask 077
+
+healthy() {
+  local pid
+  "${ctl[@]}" is-active --quiet "$unit" || return 1
+  pid=$("${ctl[@]}" show "$unit" -p MainPID --value) || return 1
+  [[ "$pid" =~ ^[1-9][0-9]*$ && "/proc/$pid/exe" -ef "$exe" ]] || return 1
+  if [[ "$kind" == bridge ]]; then
+    [[ -S "$socket" ]] && timeout 3 "$exe" status --socket "$socket" >/dev/null || return 1
+  fi
+}
+
+restart_checked() {
+  local attempt
+  timeout 60 "${ctl[@]}" restart "$unit" || return 1
+  for ((attempt=1; attempt<=20; attempt++)); do
+    if healthy; then
+      sleep 3
+      healthy && return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+finish_switch() {
+  local status=$?
+  trap - EXIT HUP INT TERM
+  if (( armed )); then
+    echo "$unit failed, rolling back" >&2
+    if mv -fT -- "$backup" "$exe" && restart_checked; then
+      echo "$unit rollback OK" >&2
+      status=1
+    else
+      echo "$unit rollback FAILED, manual intervention required" >&2
+      status=2
+    fi
+  fi
+  rm -f -- "$staged" "$staged.backup"
+  exit "$status"
+}
+
+switch_service() {
+  kind=$1
+  staged=$2
+  local expected=$3 prior=${4:-} sha
+  ctl=(systemctl)
+  case "$kind" in
+    bridge)
+      dir="$HOME/.local/lib/oms-v3"
+      socket="$XDG_RUNTIME_DIR/oms-v3/bridge.sock"
+      ctl+=(--user)
+      mode=700
+      ;;
+    relay) dir=/usr/local/lib/oms-v3; mode=755 ;;
+    *) exit 2 ;;
+  esac
+  unit="oms-v3-$kind.service"
+  exe="$dir/sidekick-$kind"
+  backup="$exe.previous"
+  [[ "${staged%/*}" == "$dir" && "${staged##*/}" =~ ^\.sidekick-${kind}\.[a-zA-Z0-9]{8}$ ]]
+  [[ -f "$staged" && ! -L "$staged" && ! "$staged" -ef "$exe" ]]
+  armed=0
+  trap finish_switch EXIT
+  trap 'exit 1' HUP INT TERM
+  exec 8<"$dir"
+  flock -n 8 || { echo "Another switch is running" >&2; exit 1; }
+  [[ -x "$exe" && ! -L "$exe" && "$expected" =~ ^[a-f0-9]{64}$ ]]
+  sha=$(sha256sum "$staged")
+  [[ "${sha%% *}" == "$expected" ]] || { echo "Candidate checksum mismatch" >&2; exit 1; }
+  sha=$(sha256sum "$exe")
+  [[ -z "$prior" || "${sha%% *}" == "$prior" ]] || { echo "Installed binary changed" >&2; exit 1; }
+  healthy || { echo "$unit not healthy before switch" >&2; exit 1; }
+  chmod "$mode" "$staged"
+  # Retain the exact old inode, including its mode and security labels.
+  ln -- "$exe" "$staged.backup"
+  mv -fT -- "$staged.backup" "$backup"
+  armed=1
+  mv -fT -- "$staged" "$exe"
+  restart_checked
+  armed=0
+  echo "$unit switch OK $expected"
+}
+
+if [[ -z "${BASH_SOURCE[0]:-}" || "${BASH_SOURCE[0]}" == "$0" ]]; then
+  switch_service "$@" </dev/null
+fi

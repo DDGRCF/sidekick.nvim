@@ -178,13 +178,7 @@ echo "==> version written to app/build.gradle.kts"
 
 APK="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
 [[ -f "$APK" ]] || { echo "APK missing: $APK" >&2; exit 1; }
-"$ANDROID_DIR/gradlew" -p "$ANDROID_DIR" --version >/dev/null 2>&1 || true
-if command -v apksigner >/dev/null 2>&1; then
-  apksigner verify --print-certs "$APK" | head -n 3
-else
-  echo "warning: apksigner not on PATH, signature not re-verified" >&2
-fi
-
+# scripts/update already validated the APK with the selected Android SDK.
 mkdir -p "$STAGE_DIR"
 ARTIFACT="$STAGE_DIR/sidekick-$TAG-arm64-v8a-release.apk"
 cp "$APK" "$ARTIFACT"

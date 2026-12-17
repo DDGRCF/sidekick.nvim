@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Invoked by scripts/update from app/android. Run each Gradle phase separately.
+set -euo pipefail
+lib=$(cd "$(dirname "$0")" && pwd)
+variant=$1
+tests=$2
+offline=$3
+args=(--no-daemon --max-workers=1 -PomsOfficial=true -Pkotlin.compiler.execution.strategy=in-process
+      "-Dorg.gradle.java.home=$JAVA_HOME" -I "$lib/android.init.gradle")
+if (( offline )); then args+=(--offline); fi
+
+gradle_phase() {
+  local memory=$1
+  shift
+  awk '/^MemAvailable:/ {ok=($2 >= 3145728)} END {exit !ok}' /proc/meminfo ||
+    { echo "可用内存不足 3 GiB 或无法读取" >&2; return 1; }
+  systemd-run --user --scope --quiet -p MemoryHigh=2850M -p MemoryMax=3000M \
+    -p MemorySwapMax=0 -p CPUQuota=150% nice -n 15 ./gradlew "${args[@]}" \
+    "-Dorg.gradle.jvmargs=$memory -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Dfile.encoding=UTF-8" "$@"
+}
+
+test_memory='-Xmx1580m -XX:MaxMetaspaceSize=640m'
+case "$tests" in
+  full) gradle_phase "$test_memory" test ;;
+  focused)
+    subset=$(mktemp -d /tmp/oms-focused.XXXXXXXX)
+    trap 'rm -r -- "$subset"' EXIT
+    while read -r name; do
+      [[ "$name" =~ ^[A-Za-z0-9]+Test$ ]] || exit 1
+      cp "app/src/test/kotlin/dev/ddgrcf/sidekick/$name.kt" "$subset/"
+    done < "$lib/android-focused.txt"
+    gradle_phase "$test_memory" "-PomsFocusedSources=$subset" :app:testDebugUnitTest --tests '*Test' --rerun
+    ;;
+  skip) ;;
+  *) exit 2 ;;
+esac
+gradle_phase '-Xmx1700m -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m' ":app:assemble${variant^}"

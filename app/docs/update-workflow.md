@@ -1,53 +1,54 @@
-# App & Server 更新与发布流程
+# OMS 更新与发布
 
-本流程统一规范 **Android 客户端**、**本机 `sidekick-bridge`** 与 **`jdserver` 生产环境 `sidekick-relay`** 的构建、校验、部署与提交顺序。统一入口脚本为根目录下的 `./scripts/update`。
+在主仓库根目录执行。主仓库、app/server、app/android 使用 rust 分支。日常验证、构建和部署统一用 `./scripts/update`。生成签名包不会修改版本、创建标签或对外发布。版本发布才使用 `./scripts/release`。两者与 App 内更新 Agent CLI 的功能各自独立。
 
----
+## 先验证
 
-## 1. 一键更新命令总览
+没有部署授权时使用 `--build-only`。这个选项跳过 SSH、服务切换和 ADB，仅在本机运行构建及隔离验证。锁定当前仓库，遇到另一个正在运行的 update 即退出。下列命令按需要选一条。
 
 ```bash
-./scripts/update relay      # 更新 jdserver 生产环境 sidekick-relay
-./scripts/update bridge     # 更新并重启本机 sidekick-bridge
-./scripts/update server     # 同时更新 relay + bridge（Rust 验证只跑一次）
-./scripts/update android    # 检查 proto/UI、跑单测并构建安装 app-debug.apk
-./scripts/update android --release  # 检查 proto/UI、跑单测并构建已签名的 app-release.apk
-./scripts/update all        # 全量更新（relay + bridge + android）
+./scripts/update server --build-only
+./scripts/update android --build-only --release
+./scripts/update android --build-only --release --focused --offline --previous-apk /path/to/previous.apk
+./scripts/update all --build-only --release
+bash tests/update.sh
 ```
 
-常用参数：
-- `--release`：构建已签名的 Android Release APK（`assembleRelease`，并自动调用 `apksigner verify` 验签），默认打 `debug` 包
-- `--skip-tests`：跳过 Rust 验证和 Gradle 单测（仍保留 proto 同步校验、构建与服务健康检查）
-- `--no-install`：仅构建 Android APK，不执行 ADB 安装/推送
-- `--host <ssh_host>`：指定 Relay 部署主机（默认 `jdserver`）
-- `--device <pattern>`：按机型或序列号筛选 ADB 设备（如 `--device V2419A`）
+- 入口先检查两端 proto 是否一致。任一构建或校验失败，后续部署阶段不会运行。临时空间使用 /tmp。后台任务应收集退出状态和日志。
+- `--focused` 只缩小 Android 测试范围。它从 scripts/lib/android-focused.txt 逐个读取仓库内测试，在临时目录组装测试源集，运行 :app:testDebugUnitTest。该模式用于定向回归，不能报告成全量通过。默认运行 Gradle test。两种模式都保留构建自带的 lint。
+- `--offline` 使用 Gradle 本地缓存和 ~/.m2/repository 中的 Robolectric 依赖。需要预先准备依赖。它不限制 SSH 和 ADB，需要隔离时同时加 `--build-only`。
+- `--skip-tests` 明确跳过 Rust 验证、Docker 测试和 Gradle 测试。保留协议检查、编译、签名与服务健康检查。不能与 `--focused` 共用。
+- `--previous-apk` 仅用于 Android 签名构建，传入旧正式包以核对证书一致和 versionCode 严格递增。
+- `bash tests/update.sh` 使用临时目录和模拟服务检查替换及回滚，无需真实设备或服务器。
 
-> 也可以在 `app/server` 下单独执行 `make deploy-relay RELAY_HOST=jdserver` 进行纯 Relay 原子部署。
+## 服务部署
 
----
+每次部署前取得相应目标的授权。下列命令会实际切换服务。默认 Relay 主机为 jdserver，可用 `--host` 指定 SSH 别名。
 
-## 2. 各端更新细节与校验标准
+| 入口 | 行为 |
+|---|---|
+| `./scripts/update bridge` | 更新本机用户服务 oms-v3-bridge |
+| `./scripts/update bridge --bridge-delay 90` | 校验完成后延迟 90 秒切换，便于先把结果返回手机 |
+| `./scripts/update relay` | 更新远端系统服务 oms-v3-relay |
+| `./scripts/update server` | 共用一轮 Rust 构建与验证，依次切换 Relay、Bridge |
+| `./scripts/update android` | 构建 Debug 并尝试通过 ADB 安装 |
+| `./scripts/update all --release` | 先完成双端构建与验证，再依次切换 Relay、安装 APK、切换 Bridge |
 
-### 2.1 Rust Relay 与 Bridge
+Rust 通过 app/server/Makefile 串行执行 make verify、make lab-build、make docker-test、make release-build 和 deploy/test-release.sh。按 [Rust 构建约束](../server/docs/build.md) 限制资源。入口默认使用本地镜像 oms-rust-tests:local，可用 OMS_TEST_IMAGE 覆盖。首次准备镜像可用 `docker build -f app/server/deploy/Dockerfile.tests -t oms-rust-tests:local app/server/deploy`。
 
-主仓库及两个子模块使用本地 `rust` 分支。部署前单独取得授权，先核对目标主机、已有服务和回滚副本。切换本机 Bridge 会中断由它托管的当前对话。
+- 已安装的 Bridge 在 ~/.local/lib/oms-v3，Relay 在 /usr/local/lib/oms-v3。该流程用于更新已健康运行的服务。首次安装需要单独配置。
+- 切换前检查候选文件 SHA-256 和当前进程。每个服务在安装目录加锁、保留 .previous 硬链接、原子替换。切换后检查服务状态和主进程对应的可执行文件，Bridge 另查 $XDG_RUNTIME_DIR/oms-v3/bridge.sock 的 status。稳定三秒后再次检查。失败恢复原文件并重启。回滚成功仍以失败结束，回滚失败需人工处理。各服务独立回滚，跨主机没有事务保证。
+- 本机 Bridge 切换由独立 systemd 用户单元执行，会断开其托管的会话。`--bridge-delay` 接受 1 至 3600 秒。定时成功只代表已安排。按输出的单元名运行 `journalctl --user -u <单元名>.service`，看到 switch OK 才能确认成功。期间若原文件已变更，会拒绝本次切换。
 
-运行 `make verify` 和 `make release-build`，两端共用一次受限构建。按 `app/server/docs/verification.md` 完成隔离容器验收。默认脚本在现有安装目录内暂存并原子替换，随后重启并检查对应服务。
+## Android 构建与安装
 
-- Relay 使用 jdserver 的 `/usr/local/lib/oms-v3/sidekick-relay` 和 `oms-v3-relay`。
-- 本机使用 `~/.local/lib/oms-v3/sidekick-bridge` 和用户服务 `oms-v3-bridge`。默认控制入口为 `$XDG_RUNTIME_DIR/oms-v3/bridge.sock`。
+- scripts/lib/android-build 使用 Linux、systemd 用户管理器和 cgroup v2。可用内存至少 3 GiB。单 worker，Kotlin 在 Gradle 进程内编译，测试和打包分开运行。每阶段 MemoryHigh 2850M、MemoryMax 3000M、MemorySwapMax 0、CPUQuota 150%。优先使用 JAVA_HOME 或 Android Studio JBR。可选 UI 静态检查仅提供建议。
+- 默认输出 app/android/app/build/outputs/apk/debug/app-debug.apk。加 `--release` 生成 release/app-release.apk，检查正式包名、arm64-v8a、非调试、v2/v3 签名和 zipalign，输出 SHA-256。架构及包名由 Gradle 控制。
+- `--no-install` 只跳过 ADB，不能阻止服务器更新。默认选择首个在线设备，`--device` 可按机型或序列号筛选。ADB 安装失败时尝试把 APK 放到手机 Download 目录，不代表安装成功。Debug 包名带 .debug，正式包名为 dev.ddgrcf.sidekick。签名不一致时先核对来源，保留原应用数据。
 
-### 2.3 Android 客户端（`./scripts/update android`）
+### 正式签名与体积
 
-1. 执行 `app/android/scripts/sync-proto.sh --check`。
-2. 可选：`.agents/skills/unslop-anything/scripts/detect.js` 是**本地开发 skill**，被 `.gitignore` 排除，CI 里不会存在。仅当该文件在本机存在且有 `node` 时（可经 `npx skills add DDGRCF/sidekick.nvim --skill unslop-anything -g -y` 安装），`./scripts/update android` 会在 Gradle 构建前对 `app/android/app/src/main/kotlin/dev/ddgrcf/sidekick/ui/` 跑该静态扫描；结果仅供参考，**不作为门禁**，其非零退出码被脚本容忍、不会中断构建。
-3. 使用 `JAVA_HOME=/opt/android-studio/jbr`（或当前 `JAVA_HOME`）执行 `./gradlew test assembleDebug --no-daemon`（加 `--release` 时改为 `assembleRelease`）。
-4. `--release` 模式下会自动调用 Android SDK `apksigner verify --print-certs` 对 `app-release.apk` 验签。
-5. 检测到在线 ADB 设备后，执行 `adb -t <tid> install -r`（Debug 为 `app-debug.apk`，Release 为 `app-release.apk`）。若设备安装权限弹窗未放行或发生签名冲突，自动回退 `adb push` 到 `/sdcard/Download/sidekick-debug.apk` 或 `/sdcard/Download/sidekick-release.apk`，并检查 `dumpsys package dev.ddgrcf.sidekick` 更新时间。
-
-#### Release 签名包打包、图标与体积裁剪
-
-- **签名配置读取顺序**（均在 Git 忽略范围外或 `.gitignore` 忽略，严禁提交到仓库）：
+- **签名配置读取顺序**（由 Gradle 解析，严禁提交凭据。只取一个来源，环境变量不完整时拒绝混用。相对路径以 app/android 为基准）：
   1. 环境变量：`SIDEKICK_KEYSTORE_PATH`、`SIDEKICK_KEYSTORE_PASSWORD`、`SIDEKICK_KEY_ALIAS`、`SIDEKICK_KEY_PASSWORD`（CI 推荐）
   2. 环境变量 `SIDEKICK_SIGNING_PROPS` 指定的 properties 文件
   3. 工程内被 `.gitignore` 忽略的 `app/android/keystore.properties`
@@ -66,14 +67,13 @@
   - 桌面图标采用纯矢量 Adaptive Icon（`ic_launcher_background` / `ic_launcher_foreground` / `ic_launcher_monochrome`）。
 - **Debug 与 Release 行为差异**：
   - Release 构建 `BuildConfig.DEBUG = false`，会自动隐藏 Dev Login / Demo Preview 调试入口并禁用明文 HTTP（仅走 HTTPS `jdserver`）。
-  - 从旧的 Debug 包首次切换安装 Release 包时，Android 会因签名证书不同报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，需先卸载手机上的旧版包（`adb uninstall dev.ddgrcf.sidekick`）后再装 Release 包。
   - 若需临时指定版本号，可在 `app/android` 下配合 `-PversionCode=<int> -PversionName=<str>` 或修改 `app/android/app/build.gradle.kts` 中的默认版本。
 
 ---
 
-## 3. Git 提交与推送顺序
+## Git 提交与推送顺序
 
-由于 `app/server` 和 `app/android` 是独立 Git 子模块，更新代码后必须**先子模块、后主仓库**：
+由于 `app/server` 和 `app/android` 是独立 Git 子模块，提交时先子模块、后主仓库。仅在明确授权推送时执行下列 push。
 
 1. **有改动的子模块先提交推送**：
    - `git -C app/server add ... && git -C app/server commit -m "..." && git -C app/server push origin rust`

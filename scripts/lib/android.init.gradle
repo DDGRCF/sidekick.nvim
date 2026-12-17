@@ -1,0 +1,23 @@
+// Keep the test JVM within the same cgroup as Gradle and the in-process compiler.
+allprojects { project ->
+    project.tasks.withType(Test).configureEach {
+        maxHeapSize = '860m'
+        maxParallelForks = 1
+        jvmArgs '-XX:ActiveProcessorCount=2', '-XX:+UseSerialGC'
+        if (gradle.startParameter.offline) {
+            systemProperty 'robolectric.dependency.repo.url',
+                new File(System.getProperty('user.home'), '.m2/repository').toURI().toString()
+        }
+        testLogging { events 'passed', 'failed'; exceptionFormat 'full' }
+    }
+    def focused = gradle.startParameter.projectProperties['omsFocusedSources']
+    if (project.path == ':app' && focused) {
+        project.plugins.withId('com.android.application') {
+            project.androidComponents.finalizeDsl { dsl ->
+                def tests = dsl.sourceSets.test
+                tests.java.setSrcDirs([focused])
+                if (tests.hasProperty('kotlin')) tests.kotlin.setSrcDirs([focused])
+            }
+        }
+    }
+}
