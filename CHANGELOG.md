@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- 工作站 Agent 支持版本查询、确认更新和原地重启空闲会话。会话设置用星标管理默认模型。
 - Android 待发送引用与附件在输入框上方共用一行，可横滑、预览和单独移除。聊天气泡内引用最多显示两行摘要，点击回到原消息，未找到时查看摘录。
 - Android 设置新增「会话诊断」，仅在内存保留最近 120 条收发与显示记录，可复制或清除。Bridge 按请求编号记录接收与结果，汇总流式消息并记录历史重置。
 - Neovim 统一选择本地、后台、App 和历史会话，支持按目录、项目或所选记录分批恢复。普通终端分离时隐藏面板并保留进程。
@@ -32,6 +33,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- 修复 Codex 和 Claude 对话中用户消息错位、Chat 误显示终端模式、执行提示提前消失以及问答卡片前重复展示问题清单。
 - 工作站切到 Rust Bridge 和 Relay，更新脚本与 Neovim 控制入口同步切换。Android 工具详情只按点击展开，修复 Codex 的结束状态、上下文恢复以及跨工具额度读取。
 - Android 修复视频预览在界面重组时提前停止播放器的问题，区分下载、校验和准备播放，打开超时后可重试。
 - Codex 手动压缩期间的消息按顺序暂存，压缩回合成功结束后合并为一次提交，失败或中断时提示未发送。
