@@ -21,7 +21,11 @@ gradle_phase() {
 
 test_memory='-Xmx1580m -XX:MaxMetaspaceSize=640m'
 case "$tests" in
-  full) gradle_phase "$test_memory" test ;;
+  full)
+    # Release the in-process Kotlin compiler before Robolectric starts its own JVM.
+    gradle_phase "$test_memory" :app:compileDebugUnitTestKotlin
+    gradle_phase "$test_memory" test
+    ;;
   focused)
     subset=$(mktemp -d /tmp/oms-focused.XXXXXXXX)
     trap 'rm -r -- "$subset"' EXIT
