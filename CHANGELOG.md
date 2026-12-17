@@ -35,6 +35,8 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- 文件没有匹配的打开程序时使用系统选择器，提供只读打开和分享选项。安装包仅交给安装器。
+- 聊天中的工作区文件链接再次点击时优先打开已有副本，下载记录提供重新下载入口。
 - Android 全量测试分开编译和执行，降低 Kotlin 编译器与 Robolectric 同时驻留时的内存峰值。
 - 已恢复的对话只出现在活动列表，关闭后重新显示在历史中。只读预览发现已有实例时改为「进入会话」。
 - 附件选择器回归测试逐次等待实际启动，避免后台仍在准备时连续点击误报。
