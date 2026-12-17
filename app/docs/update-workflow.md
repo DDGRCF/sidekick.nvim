@@ -15,7 +15,8 @@ bash tests/update.sh
 ```
 
 - 入口先检查两端 proto 是否一致。任一构建或校验失败，后续部署阶段不会运行。临时空间使用 /tmp。后台任务应收集退出状态和日志。
-- `--focused` 只缩小 Android 测试范围。它从 scripts/lib/android-focused.txt 逐个读取仓库内测试，在临时目录组装测试源集，运行 :app:testDebugUnitTest。该模式用于定向回归，不能报告成全量通过。默认运行 Gradle test。两种模式都保留构建自带的 lint。
+- 构建开始时运行 `scripts/check-boundaries` 和协议一致性检查。前者按源码检查部分直接依赖，包括 Android 数据层导入界面层、会话控制器依赖 ViewModel、Rust 会话或存储调用驱动，以及业务查询单独调用 block_on。它不能代替编译和代码审查。
+- `--focused` 只缩小 Android 测试范围。它从 scripts/lib/android-focused.txt 逐个读取仓库内测试，在临时目录组装测试源集，运行 :app:testDebugUnitTest。该模式用于定向回归，不能报告成全量通过。定向列表包括 MessageWriterTest、RuntimeRequestsTest。Room 的 DatabaseTest 在 core/store 中，需运行默认的 Gradle test。两种模式都保留构建自带的 lint。
 - `--offline` 使用 Gradle 本地缓存和 ~/.m2/repository 中的 Robolectric 依赖。需要预先准备依赖。它不限制 SSH 和 ADB，需要隔离时同时加 `--build-only`。
 - `--skip-tests` 明确跳过 Rust 验证、Docker 测试和 Gradle 测试。保留协议检查、编译、签名与服务健康检查。不能与 `--focused` 共用。
 - `--previous-apk` 仅用于 Android 签名构建，传入旧正式包以核对证书一致和 versionCode 严格递增。

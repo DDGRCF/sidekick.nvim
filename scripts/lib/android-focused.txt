@@ -4,7 +4,9 @@ ChatOrderTest
 ChatTurnTranslatorTest
 HistoryResumerTest
 InlineAnswerTest
+MessageWriterTest
 OptimisticPromptMatcherTest
+RuntimeRequestsTest
 StreamingReconnectTest
 ToolDisclosureTest
 TransferLayoutTest

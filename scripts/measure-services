@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Pass directories containing trusted sidekick-bridge and sidekick-relay binaries.
+set -euo pipefail
+if (( $# != 2 )); then
+  echo "用法: scripts/measure-services <基线目录> <候选目录>" >&2
+  exit 2
+fi
+work=$(mktemp -d /tmp/oms-compare.XXXXXXXX)
+trap 'rm -r -- "$work"' EXIT
+for component in bridge relay; do
+  install -m 700 -- "$1/sidekick-$component" "$work/base-$component"
+  install -m 700 -- "$2/sidekick-$component" "$work/new-$component"
+done
+sha256sum "$work"/*
+docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --user "$(id -u):$(id -g)" --cpus=1 --memory=384m --memory-swap=384m --pids-limit=96 \
+  --tmpfs /tmp:rw,nosuid,nodev,size=32m -w /tmp -e HOME=/tmp -v "$work:/bench:ro,Z" \
+  "${OMS_TEST_IMAGE:-oms-rust-tests:local}" timeout 35 bash -seu <<'SH'
+printf '%s\n' 'listen = "127.0.0.1:18080"' 'public_url = "http://127.0.0.1:18080"' >relay.toml
+: >bridge.toml
+report(){
+  printf '%s ' "$1"
+  grep '^Threads:' "/proc/$2/status"
+  grep -E '^(Rss:|Pss:)' "/proc/$2/smaps_rollup"
+}
+for v in base new;do
+  start=$(date +%s%N)
+  /bench/$v-bridge serve --config /tmp/bridge.toml --socket /tmp/bridge.sock &
+  bridge=$!
+  /bench/$v-relay --config /tmp/relay.toml &
+  relay=$!
+  for i in {1..100};do
+   if [[ -S /tmp/bridge.sock ]] && (echo >/dev/tcp/127.0.0.1/18080) 2>/dev/null;then break;fi
+   sleep 0.04
+  done
+  /bench/$v-bridge status --socket /tmp/bridge.sock >/dev/null
+  exec 3<>/dev/tcp/127.0.0.1/18080
+  printf 'GET /missing HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+  read -r -t 3 response <&3
+  [[ "$response" == HTTP/1.*" 404 "* ]]
+  exec 3>&-
+  echo "$v ready $((($(date +%s%N) - start)/1000000))ms"
+  sleep 0.2
+  report "$v bridge" "$bridge"
+  report "$v relay" "$relay"
+  (
+  for i in {1..64};do exec {fd}<>/dev/tcp/127.0.0.1/18080; done
+  sleep 0.35
+  report "$v relay +64" "$relay"
+  )
+  kill -TERM "$relay"
+  wait "$relay"
+  /bench/$v-bridge stop --socket /tmp/bridge.sock >/dev/null
+  wait "$bridge"
+done
+SH

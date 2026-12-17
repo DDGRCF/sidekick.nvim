@@ -313,6 +313,8 @@ install_android() {
 # Serialize heavy builds and validate all requested artifacts before changing services.
 exec 9<"$REPO_ROOT"
 flock -n 9 || { echo "Another update is running" >&2; exit 1; }
+log "Checking module boundaries"
+"$REPO_ROOT/scripts/check-boundaries"
 log "Checking proto sync"
 "$REPO_ROOT/app/android/scripts/sync-proto.sh" --check
 if (( SKIP_TESTS )); then log "Skipping tests and Docker verification"; fi

@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Features
+- 构建前检查模块依赖，增加隔离容器内对照测量 Bridge、Relay 启动和内存的脚本。
+- 控制面按五类能力拆分，Relay 的 SQLx 查询统一在单连接入口执行，连接等待上限为 5 秒。
+- Relay 存储及 OpenCode、Devin、Agy 历史读取统一使用 SQLx 0.9，保留 SQLite 文件格式，OpenCode 的消息和部件在同一读事务内获取。
+- Rust Relay 和 Bridge 使用 Tokio、Axum 与 Tungstenite 异步通信，聊天和慢请求按事件唤醒，限制转发积压并减少历史正文和编码缓冲区复制。
 - Android 对话支持搜索已加载消息并跳转，模型名旁仅保留转圈，附件列表按需显示批量下载。流式更新复用已分组的历史轮次。
 - 从「全部历史」或历史摘要进入时先只读浏览，点击「恢复会话」后才连接已有实例或从历史启动 Agent。
 - OMS 使用翡翠绿折面提示符和墨绿底板，统一项目标志、Android 自适应图标、通知与启动页，终端入口改用小尺寸单色图标。
@@ -36,6 +40,10 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Codex 和 ACP 初始化或鉴权失败即关闭子进程，握手所有请求共享等待预算。
+- Android 会话绑定时保留已提交的完整回答，顺序写入实时消息。远端已处理的问答不再因迟到的失败回包重新弹出。
+- Codex 成功结束时补交遗漏的流式正文，Android 重进会话时保护已提交回复及已加载分页。
+- Rust 服务端分离会话、控制接口、认证和存储职责，为写入、HTTP 缓冲与吊销期间的握手增加保护。
 - Codex 历史和摘要按提问编号还原异步答复，过滤接收回执和重复答复，避免在聊天气泡中展示内部 JSON。
 - Rust Bridge 修复 Agy 等 ACP 会话的模型目录与配置同步，补齐 Agy 轮末上下文和 Claude、Pi、OMP 的实时模型，额度刷新结果同步到同一工具的活动会话。
 - 文件没有匹配的打开程序时使用系统选择器，提供只读打开和分享选项。安装包仅交给安装器。
