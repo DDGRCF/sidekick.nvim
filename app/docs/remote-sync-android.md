@@ -135,6 +135,9 @@ App → Custom Tab: GET /auth/github/start?redirect_uri=sidekick://auth/callback
 
 ## 6. UI 规格
 
+聊天页通过右上角菜单搜索已加载的消息正文、附件名与系统事件，每轮计一次，默认定位最近匹配。流式生成时模型名旁仅保留转圈，工具状态由执行区展示。附件批量下载仅显示当前筛选下尚无下载记录的项目数。
+
+
 ### 双主题视觉体系（Dark & Light）
 
 - **三档主题切换**：支持 `system`（默认跟随系统）/ `dark`（Obsidian `#0C0E12` 终端暗色工作台）/ `light`（Crisp Daylight `#FFFFFF` 亮色工作台），可在 `settings` 顶部分段切换并持久化于 `SecretStore`（退出登录后保留）。冷启动通过 `values/themes.xml` 与 `values-night/themes.xml` 匹配窗口背景色，避免闪白/闪黑。
