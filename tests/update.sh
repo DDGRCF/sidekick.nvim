@@ -58,7 +58,7 @@ set -eu
 name=${0##*/}
 echo "$name${*:+ $*}" >>"$HOME/actions"
 case "$name" in
-  make|docker|sync-proto.sh|test-release.sh) ;;
+  make|docker|sync-proto.sh|test-release.sh|icons) ;;
   android-build)
     if [[ ${FAIL_ANDROID:-0} == 1 ]]; then exit 27; fi
     mkdir -p app/build/outputs/apk/debug
@@ -68,7 +68,7 @@ esac
 SH
 chmod +x "$tmp/bin/record"
 for name in make docker ssh scp systemctl systemd-run adb; do ln -s record "$tmp/bin/$name"; done
-for path in scripts/lib/android-build app/server/deploy/test-release.sh app/android/scripts/sync-proto.sh; do
+for path in scripts/icons scripts/lib/android-build app/server/deploy/test-release.sh app/android/scripts/sync-proto.sh; do
   ln -s "$tmp/bin/record" "$tmp/$path"
 done
 export PATH="$tmp/bin:$PATH"
@@ -81,6 +81,7 @@ make lab-build
 make docker-test
 make release-build
 test-release.sh
+icons --check
 android-build debug focused 1
 END
 diff -u "$tmp/expected" "$tmp/actions"

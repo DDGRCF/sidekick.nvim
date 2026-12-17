@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512" role="img" aria-label="OMS">
+  <defs>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="27" y1="18" x2="80" y2="90">
+      <stop offset="0" stop-color="#303444"/>
+      <stop offset="0.5" stop-color="#141722"/>
+      <stop offset="1" stop-color="#090A11"/>
+    </linearGradient>
+    <linearGradient id="base" gradientUnits="userSpaceOnUse" x1="30" y1="73" x2="56" y2="50">
+      <stop offset="0" stop-color="#FF8754"/>
+      <stop offset="0.45" stop-color="#FF4D2A"/>
+      <stop offset="1" stop-color="#8B1517"/>
+    </linearGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="31" y1="32" x2="60" y2="57">
+      <stop offset="0" stop-color="#FFEDAE"/>
+      <stop offset="0.46" stop-color="#FFB950"/>
+      <stop offset="1" stop-color="#FF7425"/>
+    </linearGradient>
+    <linearGradient id="cursor" gradientUnits="userSpaceOnUse" x1="55" y1="66" x2="77" y2="76">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#CBD2E7"/>
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="72" height="72" rx="17" fill="url(#ink)"/>
+  <path fill="url(#base)" d="M29.8 40.1 C27.5 37.7 28.9 34 32.1 34 H40 Q43.6 34 46 36.5 L59 50 Q62.85 54 59 58 L46 71.5 Q43.6 74 40 74 H32.1 C28.9 74 27.5 70.3 29.8 67.9 L43.5 54 Z"/>
+  <path fill="url(#fold)" d="M29.8 40.1 C27.5 37.7 28.9 34 32.1 34 H40 Q43.6 34 46 36.5 L59 50 Q62.85 54 59 58 C55.7 61.43 49.3 60.1 43.5 54 Z"/>
+  <path fill="url(#cursor)" d="M56.5 74 C54.6 74 53.9 72.2 55.2 70.85 L59.4 66.5 Q61.3 64.5 64 64.5 H76 Q79.5 64.5 79.5 68 V70.5 Q79.5 74 76 74 Z"/>
+</svg>

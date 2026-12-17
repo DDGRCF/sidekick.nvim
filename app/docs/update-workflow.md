@@ -64,7 +64,7 @@ Rust 通过 app/server/Makefile 串行执行 make verify、make lab-build、make
 - **Release 体积裁剪与图标**：
   - Release 构建默认开启 **R8 代码裁剪（`isMinifyEnabled = true`）+ 资源压缩（`isShrinkResources = true`）**，规则维护在 `app/android/app/proguard-rules.pro`（保留 `kotlinx.serialization`、Wire Proto、Room 3、WorkManager）。
   - 仅打包真机 `arm64-v8a` ABI 与 `zh`/`en` 语言资源，并排除 `DebugProbesKt.bin`、多余证书与 BouncyCastle PQC 静态资源。
-  - 桌面图标采用纯矢量 Adaptive Icon（`ic_launcher_background` / `ic_launcher_foreground` / `ic_launcher_monochrome`）。
+  - 项目标志源文件为 [assets/oms.svg](../../assets/oms.svg)。修改后在主仓库执行 `./scripts/icons` 生成 Android 背景、前景、单色主题图标和通知图标，执行 `./scripts/icons --check` 核对。启动和登录页复用自适应图标图层，终端入口使用 OmsMark.kt 内的小尺寸单色字形。
 - **Debug 与 Release 行为差异**：
   - Release 构建 `BuildConfig.DEBUG = false`，会自动隐藏 Dev Login / Demo Preview 调试入口并禁用明文 HTTP（仅走 HTTPS `jdserver`）。
   - 若需临时指定版本号，可在 `app/android` 下配合 `-PversionCode=<int> -PversionName=<str>` 或修改 `app/android/app/build.gradle.kts` 中的默认版本。

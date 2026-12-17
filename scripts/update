@@ -238,7 +238,7 @@ verify_apk() {
 }
 
 build_android() {
-
+  "$REPO_ROOT/scripts/icons" --check
   local tests=full
   if [[ "$BUILD_VARIANT" == "release" ]]; then
     apk="$REPO_ROOT/app/android/app/build/outputs/apk/release/app-release.apk"
