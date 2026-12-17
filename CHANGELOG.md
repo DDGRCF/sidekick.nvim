@@ -40,6 +40,9 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- 独立终端随工作站提供，所有已配对设备可在允许的目录新建和挂接 Shell。同一目录可同时开启多个终端。Agent 白名单继续限制 Agent 启动。
+- 切换终端时按工具传递原会话编号，Agy 使用 agy --conversation，OpenCode 使用 --session。新终端继承工作站的工具搜索路径，窗口缺失或已退出时明确报错。
+- Codex 恢复时若编号未命中历史索引，使用 Bridge 核验过的本地历史文件重试一次。Codex 和 Agy 等 ACP 工具的启动错误按阶段显示，保留数字错误码并过滤原始报文。
 - Codex 和 ACP 初始化或鉴权失败即关闭子进程，握手所有请求共享等待预算。
 - Android 会话绑定时保留已提交的完整回答，顺序写入实时消息。远端已处理的问答不再因迟到的失败回包重新弹出。
 - Codex 成功结束时补交遗漏的流式正文，Android 重进会话时保护已提交回复及已加载分页。
