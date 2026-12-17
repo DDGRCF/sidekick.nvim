@@ -36,6 +36,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Rust Bridge 修复 Agy 等 ACP 会话的模型目录与配置同步，补齐 Agy 轮末上下文和 Claude、Pi、OMP 的实时模型，额度刷新结果同步到同一工具的活动会话。
 - 文件没有匹配的打开程序时使用系统选择器，提供只读打开和分享选项。安装包仅交给安装器。
 - 聊天中的工作区文件链接再次点击时优先打开已有副本，下载记录提供重新下载入口。
 - Android 全量测试分开编译和执行，降低 Kotlin 编译器与 Robolectric 同时驻留时的内存峰值。
