@@ -3,6 +3,29 @@
 local Provider = require("sidekick.cli.provider_sessions")
 
 describe("cli provider sessions", function()
+  it("uses one start time across synchronous OpenCode verification polls", function()
+    local verify, poll, now = Provider.verify, Provider.verify_poll, vim.uv.now
+    local calls = 0
+    Provider.verify = function()
+      return true
+    end
+    vim.uv.now = function()
+      calls = calls + 1
+      return calls * 600
+    end
+    Provider.verify_poll = function(_, _, _, _, step)
+      step()
+      step()
+      return true
+    end
+    local terminal = { tool = {}, cwd = "/tmp", pids = {}, is_running = function() return true end }
+    local ok, result = pcall(Provider.adapter("opencode", {}).verify, {}, terminal, { id = "session" })
+    Provider.verify, Provider.verify_poll, vim.uv.now = verify, poll, now
+    assert.is_true(ok)
+    assert.is_true(result)
+    assert.are.equal(3, calls)
+  end)
+
   local function sqlite(path, marker, ids)
     local file = assert(io.open(path, "wb"))
     file:write("SQLite format 3\0", string.rep("\0", 84), "CREATE TABLE ", marker, " ", table.concat(ids, " "))

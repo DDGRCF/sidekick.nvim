@@ -467,8 +467,7 @@ local function cwd_text(t)
   if Config.cli.win.tabs.show_cwd ~= true or type(t.cwd) ~= "string" or t.cwd == "" then
     return ""
   end
-  local cwd = vim.fn.fnamemodify(t.cwd, ":~")
-  return cwd ~= "" and (" · " .. cwd) or ""
+  return vim.fn.fnamemodify(t.cwd, ":~")
 end
 
 ---@param t sidekick.cli.Terminal
@@ -476,6 +475,15 @@ end
 ---@param suffix? string
 local function title_text(t, max_width, suffix)
   local value = raw_title(t)
+  local cwd = cwd_text(t)
+  if value == t.tool.name or value == "" then
+    value = cwd
+    if value == "" then
+      return truncate_text(suffix or "", max_width or Config.cli.win.tabs.max_name_length)
+    end
+  elseif cwd ~= "" then
+    value = value .. " · " .. cwd
+  end
   local suffix_text = suffix and suffix ~= "" and (" · " .. suffix) or ""
   local width = max_width or Config.cli.win.tabs.max_name_length
   if suffix_text ~= "" then
@@ -483,9 +491,9 @@ local function title_text(t, max_width, suffix)
     if suffix_width >= width then
       return truncate_text(suffix, width)
     end
-    return truncate_text(value .. cwd_text(t), width - suffix_width) .. suffix_text
+    return truncate_text(value, width - suffix_width) .. suffix_text
   end
-  return truncate_text(value .. cwd_text(t), width)
+  return truncate_text(value, width)
 end
 
 ---@param items {id:string,t:sidekick.cli.Terminal}[]
@@ -655,13 +663,14 @@ local function tab_width(p, t, left_separator, right_separator, title_value, com
   local marker = compact and "" or agent_marker_text(t)
   local label = agent_label_text(t)
   local status = status_icon_text(t)
+  local name = title_value or title_text(t)
   local text = " "
     .. (marker ~= "" and (marker .. " ") or "")
     .. label
     .. (status ~= "" and (" " .. status) or "")
-    .. ": "
-    .. (attention_text(t) ~= "" and (attention_text(t) .. " ") or "")
-    .. (title_value or title_text(t))
+    .. (attention_text(t) ~= "" and (" " .. attention_text(t)) or "")
+    .. (name ~= "" and (": " .. name) or "")
+    .. (t._sidekick_verifying and " resuming…" or "")
   if p.pinned[t.id] then
     text = text .. " " .. pin_icon_text()
   end
@@ -861,21 +870,24 @@ local function render_tab(p, t, left_separator, right_separator, title_value, co
   end
   parts[#parts + 1] = ("%%#SidekickCliTabSeparator#%s"):format(escape(left_separator))
   parts[#parts + 1] = click("select", p, t.id)
+  parts[#parts + 1] = selected and "%#SidekickCliTabSelected#▎" or "%#SidekickCliTab# "
   if marker ~= "" then
-    parts[#parts + 1] = ("%%#%s# %s "):format(marker_hl, agent_marker(t))
+    parts[#parts + 1] = ("%%#%s#%s "):format(marker_hl, agent_marker(t))
   end
-  parts[#parts + 1] = ("%%#%s#%s%s"):format(tool_hl, marker == "" and " " or "", agent_label(t))
+  parts[#parts + 1] = ("%%#%s#%s"):format(tool_hl, agent_label(t))
   if status_text ~= "" then
     parts[#parts + 1] = ("%%#%s# %s"):format(status_hl, escape(status_text))
   end
   if attention_text(t) ~= "" then
-    parts[#parts + 1] = ("%%#%s#%s "):format(attention_hl, attention(t))
+    parts[#parts + 1] = ("%%#%s# %s"):format(attention_hl, attention(t))
   end
-  parts[#parts + 1] = ("%%#%s#: %s"):format(title_hl, title(t, title_value))
+  if title_value ~= "" then
+    parts[#parts + 1] = ("%%#%s#: %s"):format(title_hl, title(t, title_value))
+  end
   if t._sidekick_verifying then
     -- The window behind this tab is empty until the agent paints its first
     -- frame, so the winbar is the only place that can explain the wait.
-    parts[#parts + 1] = ("%%#%s# resuming… "):format(status_hl)
+    parts[#parts + 1] = ("%%#%s# resuming…"):format(status_hl)
   end
   if p.pinned[t.id] then
     parts[#parts + 1] = ("%%#%s# %s"):format(pin_hl, escape(pin_icon_text()))
@@ -935,9 +947,10 @@ function M.render_impl(p)
   for _, item in ipairs(items) do
     titles[item.id] = title_text(item.t, nil, suffixes[item.id])
     item.width = tab_width(p, item.t, left_separator, right_separator, titles[item.id])
-    item.min_width = tab_width(p, item.t, left_separator, right_separator, "")
+    local title_width = vim.api.nvim_strwidth(titles[item.id])
+    item.min_width = item.width - title_width
     item.compact_width = tab_width(p, item.t, left_separator, right_separator, titles[item.id], true)
-    item.compact_min_width = tab_width(p, item.t, left_separator, right_separator, "…", true)
+    item.compact_min_width = item.compact_width - math.max(0, title_width - 1)
   end
 
   local active = 1
@@ -1604,9 +1617,10 @@ function M.picker_items()
     local prefix = Config.cli.win.tabs.show_status == false and "" or agent_marker(t)
     prefix = prefix ~= "" and (prefix .. " ") or ""
     prefix = prefix .. agent_label(t) .. (status ~= "" and (" " .. status) or "")
+    local name = title_text(t, nil, suffixes[item.id])
     items[#items + 1] = {
       id = item.id,
-      label = ("%s: %s"):format(prefix, title_text(t, nil, suffixes[item.id])),
+      label = name == "" and prefix or ("%s: %s"):format(prefix, name),
       key = agent_key(t),
       terminal = t,
       unread = t._sidekick_unread == true,

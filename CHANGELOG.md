@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Features
+- 在 Linux Kitty 中通过 lazy.nvim 安装或更新 Sidekick 时自动配置 9 个内置 Agent 图标，无需额外下载或执行命令。
+- Neovim 面板突出当前 Agent，省略重复工具名，并为恢复状态预留标签宽度。
 - Bridge 切换历史分页后释放会话正文，空闲时回收可重建的历史缓存。慢连接合并同一轮次的连续草稿，尾段按剩余等待时间调度。
 - Android 0.3.23 优先写入新轮次的用户消息和首条回复，缩短连续草稿的合并窗口，增加首段到达和帧回调耗时记录。
 - Android 长会话从本地完整轮次开始读取，附件按需解码并精简进度和失败操作；Bridge 为日志摘要增加 SQLite 索引与有界分页缓存。
@@ -49,6 +51,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Neovim 工作区恢复保留锁状态未知的会话，优先附着存活进程，等待恢复验证完成并保护损坏的快照。
 - Android 会话、新建和历史列表采用独立的 Agent 品牌矢量图，区分 Codex、OpenAI、Devin、OpenCode 和 Shell。正式包分进程编译、检查和压缩，减少内存叠加。
 - OpenCode 执行中可以追加消息，上一轮完成后依次发送，停止时标明未发送内容。首次连接合并 ACP 窗口与计数，恢复 Devin 时读取主链指标。 Android 补查不再覆盖已经收到的实时配置。
 - Android 输入框上方的引用卡片按可用行宽布局，修复较宽屏幕左圆角、引号和作者文字被裁切的问题。

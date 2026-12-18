@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Linux / Kitty. Install only the nine Sidekick glyphs, keeping the text font.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+fonts="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/sidekick"
+conf="${KITTY_CONFIG_DIRECTORY:-${XDG_CONFIG_HOME:-$HOME/.config}/kitty}/kitty.conf"
+lines=('symbol_map U+F5000-U+F5008 Sidekick Icons' 'env SIDEKICK_ICONS=1')
+if [[ ${1:-} == --status ]]; then
+  if cmp -s "$root/assets/agent-icons/SidekickIcons.ttf" "$fonts/SidekickIcons.ttf" &&
+     grep -Fqx "${lines[0]}" "$conf" 2>/dev/null && grep -Fqx "${lines[1]}" "$conf" 2>/dev/null; then
+    echo "Bundled font and Kitty settings installed."
+  else
+    echo "Kitty setup missing or outdated. Run :Sidekick icons install to configure Kitty."
+  fi
+  exit 0
+fi
+if [[ ${1:-} == --auto ]]; then
+  # A user may have removed the mapping or explicitly disabled it.
+  if grep -Eq '^[[:space:]]*env[[:space:]]+SIDEKICK_ICONS=0([[:space:]]|$)' "$conf" 2>/dev/null; then
+    exit 0
+  fi
+  if [[ -f "$fonts/SidekickIcons.ttf" ]]; then
+    cmp -s "$root/assets/agent-icons/SidekickIcons.ttf" "$fonts/SidekickIcons.ttf" && exit 0
+    grep -Fqx "${lines[0]}" "$conf" 2>/dev/null || exit 0
+  fi
+elif [[ $# != 0 ]]; then
+  echo 'Usage: install-icons [--status|--auto]' >&2
+  exit 1
+fi
+command -v fc-cache >/dev/null || { echo 'fontconfig is required' >&2; exit 1; }
+install -Dm644 "$root/assets/agent-icons/SidekickIcons.ttf" "$fonts/SidekickIcons.ttf"
+fc-cache -f "$fonts"
+mkdir -p "$(dirname "$conf")"
+for line in "${lines[@]}"; do
+  if ! grep -Fqx "$line" "$conf" 2>/dev/null; then
+    printf '\n%s\n' "$line" >> "$conf"
+  fi
+done
+echo "Open a fresh Kitty instance to use Sidekick Icons ($conf)."

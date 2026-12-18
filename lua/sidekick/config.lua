@@ -348,7 +348,15 @@ end
 
 ---@param opts? sidekick.Config
 function M.setup(opts)
-  config = vim.tbl_deep_extend("force", {}, vim.deepcopy(defaults), opts or {})
+  local base = vim.deepcopy(defaults)
+  if vim.env.SIDEKICK_ICONS == "1" then
+    -- Stable glyph order in assets/agent-icons/build.py. Explicit overrides win.
+    local names = { "codex", "claude", "copilot", "cursor", "opencode", "antigravity", "grok", "pi", "devin" }
+    for i, name in ipairs(names) do
+      base.cli.win.tabs.icons[name] = vim.fn.nr2char(0xF5000 + i - 1)
+    end
+  end
+  config = vim.tbl_deep_extend("force", {}, base, opts or {})
 
   vim.api.nvim_create_user_command("Sidekick", function(args)
     require("sidekick.commands").cmd(args)
@@ -584,8 +592,11 @@ function M.set_hl()
     local decoration = from:match("^Cli(.+)$")
     if decoration then
       local source = "SidekickCli" .. decoration
-      with_background("SidekickCliTab" .. decoration, source, "SidekickCliTab")
-      with_background("SidekickCliTabSelected" .. decoration, source, "SidekickCliTabSelected")
+      -- Comment can be identical to the tab background in light tab bars.
+      local plain = decoration == "Title" or decoration == "Close" or decoration == "StatusIdle"
+      with_background("SidekickCliTab" .. decoration, plain and "SidekickCliTab" or source, "SidekickCliTab")
+      local selected = plain and "SidekickCliTabSelected" or source
+      with_background("SidekickCliTabSelected" .. decoration, selected, "SidekickCliTabSelected")
     end
   end
 end

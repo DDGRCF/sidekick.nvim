@@ -18,12 +18,6 @@ local M = {
 local state_key = "cli-workspace"
 local version = 1
 
--- How many consecutive restores may report the same agent as blocked before the
--- entry is dropped. Without a ceiling a permanently unresumable conversation
--- (deleted transcript, provider that renamed its session layout) would occupy the
--- snapshot forever and be retried on every single start.
-local max_blocked_restores = 3
-
 ---@class sidekick.cli.WorkspaceAgent
 ---@field key string
 ---@field tool string
@@ -82,20 +76,11 @@ local function remember_retained(agent)
 end
 
 ---@param agent sidekick.cli.WorkspaceAgent
----@param reason? string
----@return boolean dropped
-local function record_blocked_attempt(agent, reason)
+local function record_blocked_attempt(agent)
   agent.restore_blocked = true
   local attempts = (agent.blocked_count or 0) + 1
   agent.blocked_count = attempts
-  -- An active writer lock proves another live process (e.g. a mux pane or the
-  -- remote bridge) owns this conversation right now. Do not drop a healthy
-  -- conversation just because the user opened Neovim a few times meanwhile;
-  -- only bound indeterminate writer states (`writer_unknown`).
-  if reason == "active_writer" then
-    return false
-  end
-  return attempts >= max_blocked_restores
+  -- Neither a live writer nor an unavailable lock proves the record is invalid.
 end
 
 ---@return sidekick.cli.WorkspaceState
@@ -251,26 +236,6 @@ local function restore_agent(saved, discovered)
       return nil, ("invalid saved agent field `%s`"):format(field)
     end
   end
-  if saved.restore_blocked then
-    -- A writer conflict must not cause another provider process to start on
-    -- every automatic restore. Recheck the provider-owned state, though, so
-    -- a lock released after the previous restore can recover automatically.
-    local tool = Config.tools()[saved.tool]
-    if not tool then
-      return nil, ("CLI tool `%s` is not installed"):format(saved.tool)
-    end
-    if not saved.conversation then
-      return nil, ("CLI tool `%s` has no exact resumable conversation id"):format(saved.tool), "unsupported"
-    end
-    local ready, reason = Resume.preflight(tool, saved)
-    if not ready and resume_blocked(reason) then
-      return nil, blocked_message(saved.tool, reason), "blocked", reason
-    end
-    -- Either the writer is free or this is no longer a writer-state failure;
-    -- allow the normal restore path to decide whether the conversation is
-    -- otherwise resumable.
-    saved.restore_blocked = nil
-  end
   for _, terminal in pairs(require("sidekick.cli.terminal").terminals) do
     if matches(terminal, saved) then
       if not terminal.closed and terminal:is_running() then
@@ -364,6 +329,7 @@ local function restore_agent(saved, discovered)
       return
     end
     settled = true
+    terminal._sidekick_verify_error = not matched and (reason or "unknown") or nil
     terminal._sidekick_verifying = nil
     terminal._sidekick_saved = nil
     local Activity = require("sidekick.cli.activity")
@@ -387,16 +353,13 @@ local function restore_agent(saved, discovered)
     end
     terminal:close()
     local retained = vim.deepcopy(saved_copy)
-    local dropped = false
     if resume_blocked(reason) then
-      dropped = record_blocked_attempt(retained, reason)
+      record_blocked_attempt(retained)
       Util.warn(blocked_message(saved_copy.tool, reason))
     else
       Util.warn(("Native `%s` resume verification failed: %s"):format(saved_copy.tool, reason or "unknown"))
     end
-    if not dropped then
-      remember_retained(retained)
-    end
+    remember_retained(retained)
     if Config.cli.workspace.enabled and Config.cli.workspace.autosave and not M.restoring then
       M.save({ silent = true })
     end
@@ -522,6 +485,10 @@ function M.save(opts)
     owned[agent.key] = true
   end
   local ok, err = transaction(function(previous)
+    local path = vim.fn.stdpath("state") .. "/sidekick/" .. state_key .. ".json"
+    if (previous and validate(previous)) or (previous == nil and vim.uv.fs_stat(path)) then
+      return nil, "existing workspace is invalid; refusing to overwrite it"
+    end
     -- Merge directly from the latest disk copy. Never take ownership of tabs
     -- opened in another editor merely because they were present on disk.
     if previous and not validate(previous) then
@@ -963,19 +930,32 @@ function M.restore(opts)
       end
     end
 
+    -- Command restores complete only after every launched conversation has
+    -- answered verification. Direct Lua callers receive a pending count instead.
+    if M.worker and coroutine.running() == M.worker then
+      while vim.iter(pending):any(function(t)
+        return t._sidekick_verifying and not t.closed
+      end) do
+        coroutine.yield(100)
+      end
+    end
+
     for _, agent in ipairs(agents) do
       local t = restored[agent.key]
       if t and t.closed then
         restored[agent.key] = nil
-        failed[#failed + 1] = { agent = agent, error = "Session closed during restore" }
+        if resume_blocked(t._sidekick_verify_error) then
+          blocked_agents[agent.key] = t._sidekick_verify_error
+        else
+          failed[#failed + 1] = { agent = agent, error = t._sidekick_verify_error or "Session closed during restore" }
+        end
       end
     end
     -- Block accounting runs before the snapshot is rewritten so what is
     -- persisted matches what was actually attempted.
     local block_state_changed = cleared_blocks
-    local unrecoverable = {}
     for _, agent in ipairs(agents) do
-      if restored[agent.key] then
+      if restored[agent.key] and not restored[agent.key]._sidekick_verifying then
         -- A successful attach/resume is proof the conflict is gone.
         if agent.restore_blocked or agent.blocked_count then
           agent.restore_blocked = nil
@@ -986,10 +966,7 @@ function M.restore(opts)
         local reason = blocked_agents[agent.key]
         local prev_blocked = agent.restore_blocked
         local prev_count = agent.blocked_count
-        if record_blocked_attempt(agent, reason) then
-          unrecoverable[agent.key] = true
-          discarded[agent.key] = true
-        end
+        record_blocked_attempt(agent)
         if agent.restore_blocked ~= prev_blocked or agent.blocked_count ~= prev_count then
           block_state_changed = true
         end
@@ -1068,11 +1045,19 @@ function M.restore(opts)
         end
       end
     end
-    local restored_count = vim.tbl_count(restored)
+    local pending_count = 0
+    for _, terminal in pairs(restored) do
+      if terminal._sidekick_verifying then
+        pending_count = pending_count + 1
+      end
+    end
+    local restored_count = vim.tbl_count(restored) - pending_count
     local blocked_count = vim.tbl_count(blocked_agents)
     local discarded_count = vim.tbl_count(discarded)
     if not silent then
-      if #failed == 0 and blocked_count == 0 and restored_count > 0 then
+      if pending_count > 0 then
+        Util.info(("Started %d agent(s); verification is pending"):format(pending_count))
+      elseif #failed == 0 and blocked_count == 0 and restored_count > 0 then
         Util.info(("Restored %d Sidekick agent conversation(s)"):format(restored_count))
       elseif #failed > 0 or blocked_count > 0 then
         local lines = { ("Restored %d agent(s); %d failed:"):format(restored_count, #failed) }
@@ -1088,12 +1073,6 @@ function M.restore(opts)
             blocked_count
           )
         end
-        if not vim.tbl_isempty(unrecoverable) then
-          lines[#lines + 1] = ("- %d agent(s) dropped after %d failed restores"):format(
-            vim.tbl_count(unrecoverable),
-            max_blocked_restores
-          )
-        end
         Util.warn(lines)
       elseif saved_count > 0 and discarded_count > 0 then
         Util.warn(("Skipped %d saved agent(s) without exact resumable conversation ids"):format(discarded_count))
@@ -1103,7 +1082,7 @@ function M.restore(opts)
       end
     end
     M.partial = #failed > 0 or blocked_count > 0 or #panel_failures > 0 or not discarded_ok
-    return { restored = restored_count, failed = failed, modes = modes, panel_failures = panel_failures }
+    return { restored = restored_count, pending = pending_count, failed = failed, modes = modes, panel_failures = panel_failures }
   end, debug.traceback)
   M.restoring = false
   if

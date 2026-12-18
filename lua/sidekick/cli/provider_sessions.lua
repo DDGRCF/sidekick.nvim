@@ -1134,12 +1134,13 @@ function M.adapter(provider, args)
         return false
       end
       local timeout = math.max(1000, require("sidekick.config").cli.workspace.resume_timeout_ms)
+      local started = vim.uv.now()
       -- `vim.wait` services timers, but it is still a blocking call: the caller's
       -- whole editor stops painting until the answer arrives. `verify_step` is
       -- exposed below so callers that cannot block (resuming a native command,
       -- which starts fast but writes its transcript slowly) poll it instead.
       return M.verify_poll(provider, terminal, conversation, timeout, function()
-        return verify_step(provider, terminal, conversation, vim.uv.now())
+        return verify_step(provider, terminal, conversation, started)
       end)
     end,
     --- One non-blocking check. Returns true/false once there is an answer, or

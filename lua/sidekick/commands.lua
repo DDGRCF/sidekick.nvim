@@ -2,12 +2,41 @@ local Util = require("sidekick.util")
 
 local M = {}
 
+local function icons(status)
+  local script = vim.api.nvim_get_runtime_file("scripts/install-icons", false)[1]
+  if not script or vim.fn.executable("bash") == 0 or vim.fn.has("linux") == 0 then
+    return Util.warn("Automatic icon setup requires Linux, Kitty and the bundled installer")
+  end
+  local cmd = { "bash", script }
+  if status then
+    cmd[3] = "--status"
+  end
+  vim.system(cmd, { text = true }, vim.schedule_wrap(function(result)
+    if result.code ~= 0 then
+      return Util.error("Sidekick Icons: " .. vim.trim(result.stderr or ""))
+    end
+    local message = vim.trim(result.stdout)
+    if status then
+      message = message .. (vim.env.SIDEKICK_ICONS == "1" and "\nSession flag on" or "\nSession flag off")
+    end
+    Util.info(message)
+  end))
+end
+
 ---@alias sidekick.command.Args table<string, any>
 ---@alias sidekick.command.Fn fun(args: sidekick.command.Args)
 ---@alias sidekick.command.Cmd sidekick.command.Fn | table<string, sidekick.command.Cmd>
 
 ---@type sidekick.command.Cmd
 M.commands = {
+  icons = {
+    install = function()
+      icons(false)
+    end,
+    status = function()
+      icons(true)
+    end,
+  },
   nes = {
     apply = function()
       require("sidekick.nes").apply()

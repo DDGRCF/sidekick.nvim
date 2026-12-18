@@ -792,6 +792,26 @@ separators. When the container is narrow, inactive tabs are hidden around the ac
 and the hidden counts are shown. The active agent receives prompts first, so normal
 send/prompt actions do not ask for a target again.
 
+**Agent logos.** When installing or updating Sidekick with lazy.nvim in a local
+Linux Kitty session, the plugin automatically sets up the bundled icons. Open a
+fresh Kitty instance to see them. No separate download or command is needed.
+Set `build = false` in the lazy.nvim plugin spec to opt out before installation.
+SSH sessions skip automatic setup. For other plugin managers on Linux with Kitty,
+use `:Sidekick icons install`. Check the installation with `:Sidekick icons status`.
+The offline installer uses the bundled Sidekick Icons
+font for your user and appends two lines to `kitty.conf`:
+
+```conf
+symbol_map U+F5000-U+F5008 Sidekick Icons
+env SIDEKICK_ICONS=1
+```
+
+Only those nine glyphs use the new font. Other terminals can install
+`assets/agent-icons/SidekickIcons.ttf` and set `SIDEKICK_ICONS=1` after configuring
+font fallback. Remove the two lines to revert in Kitty. Explicit
+`cli.win.tabs.icons` entries take precedence. Crush and OMP keep their existing
+icons. The monochrome marks are adapted from Lobe Icons under the MIT license.
+
 Use `:Sidekick cli new [tool]` to start another agent and `:Sidekick cli switch` (or
 `<a-s>`) for fuzzy tab selection. Add `filter=attention` to jump directly to agents
 that are unread, waiting for input, or failed; command-line completion lists every

@@ -93,6 +93,18 @@ describe("cli workspace", function()
     }
   end
 
+  it("does not overwrite an incompatible workspace snapshot", function()
+    local original = { version = 999, agents = {}, panels = {} }
+    Util.set_state("cli-workspace", original)
+    local error_notify = Util.error
+    Util.error = function() end
+    local state, err = Workspace.save({ silent = true })
+    Util.error = error_notify
+    assert.is_nil(state)
+    assert.is_truthy(err:find("refusing to overwrite", 1, true))
+    assert.are.same(original, Util.get_state("cli-workspace"))
+  end)
+
   it("retains unopened workspaces across save and clears only the requested directory", function()
     local current = Session.cwd({})
     local other = vim.fn.tempname()
@@ -757,7 +769,7 @@ describe("cli workspace", function()
     assert.are.equal(1, state.agents[1].blocked_count)
   end)
 
-  it("drops an agent that keeps failing to restore so startup stops retrying", function()
+  it("retains an agent when writer state remains unknown", function()
     local cwd = vim.fn.getcwd()
     local preflight = Resume.preflight
     Resume.preflight = function()
@@ -801,19 +813,25 @@ describe("cli workspace", function()
     Resume.preflight = preflight
 
     assert.are.equal(0, result.restored)
-    assert.are.same({}, state.agents)
-    assert.are.same({}, state.panels[1].order)
+    assert.are.equal(1, #state.agents)
+    assert.are.equal(3, state.agents[1].blocked_count)
+    assert.are.same({ "stuck-agent" }, state.panels[1].order)
   end)
 
   it("forgets an agent once the writer conflict clears and it restores", function()
     local cwd = vim.fn.getcwd()
     local preflight = Resume.preflight
     local verify = Resume.verify
+    local verify_async = Resume.verify_async
     Resume.preflight = function()
       return true
     end
     Resume.verify = function()
       return true
+    end
+    Resume.verify_async = function(_, _, _, cb)
+      cb(true)
+      return false
     end
     Session.sessions = function()
       return {}
@@ -852,6 +870,7 @@ describe("cli workspace", function()
     local state = Util.get_state("cli-workspace")
     Resume.preflight = preflight
     Resume.verify = verify
+    Resume.verify_async = verify_async
 
     assert.is_nil(state.agents[1].restore_blocked)
     assert.is_nil(state.agents[1].blocked_count)
@@ -1087,12 +1106,27 @@ describe("cli workspace", function()
     vim.t[vim.api.nvim_get_current_tabpage()].sidekick_workspace_id = "async-panel"
 
     local result = Workspace.restore({ silent = true })
-    assert.are.equal(1, result.restored)
+    assert.are.equal(0, result.restored)
+    assert.are.equal(1, result.pending)
     assert.is_function(pending_cb)
 
     pending_cb(false, "active_writer")
 
     local persisted = Util.get_state("cli-workspace")
+    closed = false
+    terminal.closed = nil
+    pending_cb = nil
+    Workspace.start_restore({ silent = true })
+    local finished = false
+    assert.is_true(Workspace.after_restore(function()
+      finished = true
+    end))
+    assert.is_function(pending_cb)
+    assert.is_false(finished)
+    pending_cb(false, "active_writer")
+    assert.is_true(vim.wait(1000, function()
+      return finished
+    end, 10))
     Resume.preflight = preflight
     Resume.verify_async = verify_async
     require("sidekick.cli.state").attach = state_attach
