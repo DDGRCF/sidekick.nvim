@@ -51,7 +51,15 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Android 0.3.26 统一聊天文件链接、附件和下载记录的打开方式，增加 Markdown 摘要排版、JSON 和表格预览。
+- Android 0.3.25 等待模型和档位确认，切换后按需补查上下文，用量未知时显示短横线。
+- 切换模型后重新解析上下文容量、用量和思考档位，切回时只复用该模型已知的容量。
+- 恢复 Agy 时从当前会话最近的助手消息补齐缺失的模型和档位。原生列表缺失时在后台查询可选模型。
+- Bridge 优先从 Grok 安装目录识别 grok 和 agent，避免将 Cursor 的同名命令当成 Grok。
+- Android 0.3.24 将 ACP 排队输入放在当前轮之后，保留手动展开的思考步骤，防止同一回执反复清除待发送消息。
 - Neovim 工作区恢复保留锁状态未知的会话，优先附着存活进程，等待恢复验证完成并保护损坏的快照。
+- ACP 首次请求写入成功后立即推送运行状态，关闭后的迟到事件不再重启计时。
+- 修复 Agy、Devin 和 Grok 忙碌时拒绝追加输入的问题。追加内容在当前轮完成后按发送顺序处理。
 - Android 会话、新建和历史列表采用独立的 Agent 品牌矢量图，区分 Codex、OpenAI、Devin、OpenCode 和 Shell。正式包分进程编译、检查和压缩，减少内存叠加。
 - OpenCode 执行中可以追加消息，上一轮完成后依次发送，停止时标明未发送内容。首次连接合并 ACP 窗口与计数，恢复 Devin 时读取主链指标。 Android 补查不再覆盖已经收到的实时配置。
 - Android 输入框上方的引用卡片按可用行宽布局，修复较宽屏幕左圆角、引号和作者文字被裁切的问题。
