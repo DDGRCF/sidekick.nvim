@@ -758,6 +758,19 @@ local function picker_actions(deps)
   }
 end
 
+-- Closing the floating picker can leave blank OpenCode cells painted with
+-- Normal's background. Only the owning tmux client can repaint those cells.
+local function repaint_opencode()
+  local t = Panel.active()
+  if not (t and t.tool.name == "opencode" and t.job and t.parent and t.parent.backend == "tmux" and Panel.win(t)) then
+    return
+  end
+  local tty = vim.api.nvim_get_chan_info(t.job).pty
+  if tty and tty ~= "" then
+    vim.system({ "tmux", "refresh-client", "-t", tty }, { timeout = 1000 })
+  end
+end
+
 ---@param opts? sidekick.cli.AgentPickerOpts
 local function snacks(items, Snacks, opts)
   require("sidekick.cli.perf").watch()
@@ -1210,6 +1223,7 @@ local function snacks(items, Snacks, opts)
       },
     },
     on_close = function()
+      vim.schedule(repaint_opencode)
       preview_render = nil
       preview_invalidate = nil
       stop_preview_updates()

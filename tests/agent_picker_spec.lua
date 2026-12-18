@@ -394,6 +394,59 @@ describe("cli agent picker", function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 
+  it("repaints only the visible OpenCode tmux client after picker dismissal", function()
+    Config.cli.agent_picker.provider = "snacks"
+    local opts
+    package.loaded.snacks = { picker = {
+      pick = function(value)
+        opts = value
+        return { closed = false, id = "opencode-repaint" }
+      end,
+    } }
+    local t = register({
+      id = "repaint",
+      tool = { name = "opencode" },
+      cwd = "/tmp/project",
+      job = 42,
+      parent = { backend = "tmux" },
+    })
+    local active, win, chan, system = Panel.active, Panel.win, vim.api.nvim_get_chan_info, vim.system
+    local ok, err = pcall(function()
+      local calls = {}
+      Panel.active = function()
+        return t
+      end
+      Panel.win = function()
+        return 1
+      end
+      vim.api.nvim_get_chan_info = function(id)
+        return { pty = "/dev/pts/" .. id }
+      end
+      vim.system = function(cmd)
+        calls[#calls + 1] = cmd
+      end
+      local function dismiss()
+        Picker.open({ { id = t.id, key = t.id, label = "Agent", terminal = t } })
+        opts.on_close()
+        local drained = false
+        vim.schedule(function()
+          drained = true
+        end)
+        assert.is_true(vim.wait(200, function()
+          return drained
+        end))
+      end
+      dismiss()
+      t.tool.name = "pi"
+      dismiss()
+      t.tool.name, t.parent.backend = "opencode", "terminal"
+      dismiss()
+      assert.are.same({ { "tmux", "refresh-client", "-t", "/dev/pts/42" } }, calls)
+    end)
+    Panel.active, Panel.win, vim.api.nvim_get_chan_info, vim.system = active, win, chan, system
+    assert(ok, err)
+  end)
+
   it("scopes agent state to the current panel", function()
     Config.cli.agent_picker.provider = "snacks"
     local opts

@@ -326,7 +326,9 @@ function M.create(source, opts)
       "```",
     })
   end
-  local ok, result = pcall(vim.fn.writefile, lines, path)
+  -- writefile encodes newlines inside list items as NUL bytes.
+  local body = table.concat(lines, "\n")
+  local ok, result = pcall(vim.fn.writefile, vim.split(body, "\n", { plain = true }), path)
   if not ok or result ~= 0 then
     return nil, "could not write the agent reference: " .. tostring(result)
   end
