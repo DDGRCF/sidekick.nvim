@@ -20,11 +20,20 @@ Table of Contents                            *sidekick.nvim-table-of-contents*
 ==============================================================================
 1. Oh My Sidekick                               *sidekick.nvim-oh-my-sidekick*
 
+**A multi-agent workspace for Neovim and Android.** Start a task on your phone,
+switch between Pi and Codex in Neovim, then return to your phone to approve a
+command or read the test report.
 
-  **Multi-Agent AI Workbench for Neovim — at your desk and on your phone** Run
-  every AI coding CLI side by side, fork conversations across models, and
-  continue the same sessions from the Android app over an E2E-encrypted bridge.
-  Copilot Next Edit Suggestions (NES) round out the keyboard experience.
+
+<https://raw.githubusercontent.com/DDGRCF/sidekick.nvim/b6fd74fa348b900d179ccae4d1a0b8da84fcf365/sidekick-collab.mp4>
+
+**Download the full demo** · 75 seconds · 1080p MP4 · 26.5 MiB · Chinese
+captions
+
+The demo uses sample replies and illustrates device handoff. The Neovim
+recording shows agent tabs, a handover with recent output, and workspace
+restore with tmux.
+
 <https://neovim.io> <https://github.com/github/copilot-language-server-release>
 <https://github.com/tmux/tmux>
 

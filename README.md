@@ -1,9 +1,12 @@
 # ⚡ Oh My Sidekick
 
-> **Multi-Agent AI Workbench for Neovim — at your desk and on your phone**
-> Run every AI coding CLI side by side, fork conversations across models, and continue the same sessions from the Android app over an E2E-encrypted bridge. Copilot Next Edit Suggestions (NES) round out the keyboard experience.
+**A multi-agent workspace for Neovim and Android.** Start a task on your phone, switch between Pi and Codex in Neovim, then return to your phone to approve a command or read the test report.
 
-![Oh My Sidekick banner](assets/banner.svg)
+[![Sidekick demo showing Android and Neovim sharing a task, switching agent tabs and handing work from Pi to Codex](assets/sidekick-demo.webp)](https://raw.githubusercontent.com/DDGRCF/sidekick.nvim/b6fd74fa348b900d179ccae4d1a0b8da84fcf365/sidekick-collab.mp4)
+
+**[Download the full demo](https://raw.githubusercontent.com/DDGRCF/sidekick.nvim/b6fd74fa348b900d179ccae4d1a0b8da84fcf365/sidekick-collab.mp4)** · 75 seconds · 1080p MP4 · 26.5 MiB · Chinese captions
+
+The demo uses sample replies and illustrates device handoff. The Neovim recording shows agent tabs, a handover with recent output, and workspace restore with tmux.
 
 [![Neovim 0.11+](https://img.shields.io/badge/Neovim-0.11%2B-57A143?logo=neovim&logoColor=white)](https://neovim.io)
 [![Copilot NES](https://img.shields.io/badge/Copilot-NES%20LSP-blue?logo=github&logoColor=white)](https://github.com/github/copilot-language-server-release)
