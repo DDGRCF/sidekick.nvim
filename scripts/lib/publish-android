@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# A failed upload can be resumed against the same draft without rebuilding or retagging.
+set -euo pipefail
+tag=$1
+stage=$2
+repo=$3
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$stage"
+main="sidekick-$tag-arm64-v8a-release.apk"
+engine=sidekick-engine.apk
+files=("$main" "$main.sha256" "$engine" "$engine.sha256")
+sha256sum -c "$main.sha256" "$engine.sha256"
+{
+  echo "手机只需安装 [主安装包](https://github.com/$repo/releases/download/$tag/$main)。"
+  echo
+  echo '可选的 sidekick-engine.apk 由 App 的「设置 → 端侧小模型」下载安装或导入，请勿单独点击安装。更新主包后如需端侧推理，请重新安装对应版本的引擎。'
+  echo
+  echo 'Codex Fork、子任务状态及限时回答需要配套的新版 Bridge。'
+  echo
+  awk '/^## /{if (seen++) exit; next} seen' "$root/app/android/CHANGELOG.md"
+} > notes.md
+if draft=$(gh release view "$tag" -R "$repo" --json isDraft --jq .isDraft 2>/dev/null); then
+  [[ "$draft" == true ]] || { echo "Refusing to replace published assets" >&2; exit 1; }
+else
+  gh release create "$tag" --verify-tag --draft -R "$repo" --title "Sidekick Android $tag" --notes-file notes.md
+fi
+gh release upload "$tag" -R "$repo" --clobber "${files[@]}"
+gh release view "$tag" -R "$repo" --json assets > assets.json
+python3 - "${files[@]}" <<'PY'
+import hashlib,json,sys,pathlib
+assets = {a["name"]:a for a in json.load(open("assets.json"))["assets"]}
+for name in sys.argv[1:]:
+    f=pathlib.Path(name)
+    info=assets[name]
+    if info["size"]!=f.stat().st_size or info.get("digest")!="sha256:"+hashlib.sha256(f.read_bytes()).hexdigest():
+        raise SystemExit("GitHub asset mismatch: "+name)
+PY
+gh release edit "$tag" -R "$repo" --draft=false --latest
+gh release view "$tag" -R "$repo" --json url,isDraft,tagName

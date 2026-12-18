@@ -82,7 +82,27 @@ Rust 通过 app/server/Makefile 串行执行 make verify、make lab-build、make
 2. **主仓库更新记录、CHANGELOG 与子模块指针**：
    - 在根目录 `CHANGELOG.md` 的 `## [Unreleased]` 补充一条对应 `### Features` / `### Bug Fixes` / `### Docs` 记录。
    - `git add CHANGELOG.md app/server app/android ... && git commit -m "..." && git push origin rust`
-3. **Android Release 发布到 GitHub Releases（如发版）**：统一用 `./scripts/release`，不要手工打 tag——手工 tag 跳过 bump 后，`adb install -r` 会因 versionCode 非递增拒绝覆盖升级。
-   - 前置：先在主仓 `CHANGELOG.md` 的 `[Unreleased]` 写好本版条目（脚本只提醒、不会代写）；确认 `app/android` 工作区干净且目标版本 tag 不存在（脚本会硬性检查）。
-   - 预览发布计划（默认 dry run，不写任何文件、不推送）：`./scripts/release`（versionName 自动 patch+1）；指定版本用 `./scripts/release android <X.Y.Z>`。
-   - 正式发布：`./scripts/release --publish`（加 `--yes` 跳过确认）。脚本依次执行：`versionCode`+1 与 `versionName` bump → `./scripts/update android --release --no-install` 构建并验签 → 产物暂存为 `/tmp/sidekick-deploy/sidekick-v<ver>-arm64-v8a-release.apk`（含 `.sha256`）→ 在 `app/android` 提交 bump 并打 tag `v<ver>` → 用 `gh release create` 发布到 `DDGRCF/sidekick.android`。本机无 `gh` 时脚本只保留本地 tag，并提示手动推送 `rust` 与 tag。
+3. **Android 正式发布** 使用下面的流程。先提交 Android 子模块源码、更新 Android 和主仓库的更新记录。确认当前 Android 分支为 rust，远端分支没有本地缺少的提交，gh 已登录且有发布权限。
+
+```bash
+./scripts/release android
+./scripts/release android --publish --yes
+```
+
+默认预览下一补丁版本。可传入更高的 X.Y.Z，或传入 --previous-apk 配合上一版正式 APK 检查签名和版本。--offline 只限制 Gradle 的依赖解析。授权发布后脚本自动完成以下步骤。
+
+1. 递增 versionCode 和 versionName。运行测试、发布检查、R8 与正式签名构建。构建失败且版本文件没有被另外编辑时恢复原版本。
+2. 检查主 APK 没有打进推理引擎、引擎没有额外 dex，两个包的名称、版本号和签名一致，主包记录的摘要与配套引擎一致。文件位于 /tmp/sidekick-deploy/vX.Y.Z/，两个 APK 各有一份 SHA-256 文件。
+3. 提交版本号并打标签，将 Android 的 rust 分支和标签原子推送到 DDGRCF/sidekick.android。不会推送主仓库或 Bridge，也不会替换工作站服务。
+4. 创建 GitHub 草稿并上传四份资产，核对远端长度和摘要后才公开并设为最新版。已有正式版本不覆盖。若标签已推送且上传失败，保留原工作区和暂存文件，按下列方式重试同一个草稿，避免重复增加版本号。
+
+```bash
+tag=v0.3.27
+scripts/lib/publish-android "$tag" "/tmp/sidekick-deploy/$tag" DDGRCF/sidekick.android
+```
+
+## 可选推理引擎
+
+正式版将四个 LiteRT arm64 库放在 config.litert 分包中。Gradle 从本次依赖图取出原生库，调用 Android SDK 的 aapt2、zipalign 和 apksigner 生成 sidekick-engine.apk。Debug 和实验包保留内置引擎。
+
+用户只安装主 APK。需要本地推理时，在「设置 → 端侧小模型」下载同版本分包或导入配套文件，允许当前应用发起安装并确认系统提示。引擎文件不可单独点击安装。主包校验文件大小和摘要后，通过 PackageInstaller 的 MODE_INHERIT_EXISTING 提交，系统校验版本和签名。升级主包后如果引擎缺失，需要重新安装对应版本。模型权重独立存放。项目发布流程测试可运行 bash tests/update.sh 和 bash tests/release.sh。

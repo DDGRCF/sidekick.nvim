@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Validate the exact pair before staging any public assets.
+set -euo pipefail
+base=$1
+engine=$2
+tools=$3
+signature() {
+  "$tools/apksigner" verify --print-certs "$1" | sed -n 's/^.*certificate SHA-256 digest: //p'
+}
+cert=$(signature "$base")
+[[ "$cert" =~ ^[a-f0-9]{64}$ && "$cert" == "$(signature "$engine")" ]] || { echo "Engine signing certificate mismatch" >&2; exit 1; }
+"$tools/zipalign" -c -P 16 4 "$engine"
+info=$("$tools/aapt2" dump badging "$base")
+code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$info")
+split=$("$tools/aapt2" dump badging "$engine")
+[[ -n "$code" && "$split" == "package: name='dev.ddgrcf.sidekick' versionCode='$code' "*"split='config.litert'"* ]] || { echo 'Engine split identity mismatch' >&2; exit 1; }
+python3 - "$base" "$engine" <<'PY'
+import hashlib, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as base, zipfile.ZipFile(sys.argv[2]) as engine:
+    expect = {"lib/arm64-v8a/" + lib for lib in
+              ("liblitertlm_jni.so","libLiteRt.so","liblitert_jni.so","libLiteRtClGlAccelerator.so")}
+    if {i for i in engine.namelist() if i.startswith("lib/")} != expect or any(i.endswith(".dex") for i in engine.namelist()):
+        raise SystemExit("Unexpected engine contents")
+    if expect.intersection(base.namelist()):
+        raise SystemExit("Native engine still present in base")
+    if base.read("assets/engine.sha256").decode().strip() != hashlib.sha256(open(sys.argv[2],"rb").read()).hexdigest():
+        raise SystemExit("Engine digest mismatch")
+print("Verified base and signed engine split")
+PY
