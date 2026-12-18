@@ -60,6 +60,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- 聊天详情同时显示 Gemini 5 小时、每周及 Claude/GPT 的剩余额度和本地重置日期，避免混合额度只展示一项。
 - Neovim 关闭 Agent 选择器后仅刷新当前 OpenCode 的 tmux 客户端，避免背景色断层。交接引用文件保留实际换行，避免多行输出被识别成二进制。
 - Android 0.3.26 统一聊天文件链接、附件和下载记录的打开方式，增加 Markdown 摘要排版、JSON 和表格预览。
 - Android 0.3.25 等待模型和档位确认，切换后按需补查上下文，用量未知时显示短横线。
