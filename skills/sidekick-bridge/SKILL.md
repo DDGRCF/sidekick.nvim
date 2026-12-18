@@ -12,7 +12,7 @@ sidekick bridge 是跑在用户电脑上的守护进程，把当前 agent 会话
 
 | 方向 | 能力 | 详见 |
 | --- | --- | --- |
-| agent → 手机 | 发送图片 / 视频 / 音频 / APK | `sidekick-bridge-media` |
+| agent → 手机 | 发送图片 / 文档 / 视频 / 音频 / APK | `sidekick-bridge-media` |
 | 手机 → agent | 读取用户从手机上传的附件 | `sidekick-bridge-attachments` |
 | 排查 | 附件没出现在手机上时怎么查 | `sidekick-bridge-doctor` |
 
@@ -24,7 +24,7 @@ sidekick bridge 是跑在用户电脑上的守护进程，把当前 agent 会话
 ## 三条硬规则
 
 1. **写路径，不写数据。** 只写文件路径。base64、`data:` URI、http(s) 链接都不会变成附件。
-2. **路径必须落在 bridge 的 workspace 白名单内**（`~/.config/sidekick-bridge/config.toml` 的 `workspaces`），符号链接解析后也不能越界。
+2. 使用 Bridge 账号可读的普通文件。工作区外可用绝对路径，包含空格时写成 %20。不要暴露凭据、私钥或无关文件。
 3. **不要乱写路径。** 你写的每个媒体路径都会变成手机上的一个附件；只在你确实想让用户看到时写。
 
 ## 前提

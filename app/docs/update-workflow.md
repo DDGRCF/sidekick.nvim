@@ -43,7 +43,7 @@ Rust 通过 app/server/Makefile 串行执行 make verify、make lab-build、make
 
 ## Android 构建与安装
 
-- scripts/lib/android-build 使用 Linux、systemd 用户管理器和 cgroup v2。可用内存至少 3 GiB。单 worker，Kotlin 在 Gradle 进程内编译，全量测试先单独编译 App 单测，退出编译进程后再运行 Gradle test，最后单独打包。每阶段 MemoryHigh 2850M、MemoryMax 3000M、MemorySwapMax 0、CPUQuota 150%。优先使用 JAVA_HOME 或 Android Studio JBR。可选 UI 静态检查仅提供建议。
+- scripts/lib/android-build 使用 Linux、systemd 用户管理器和 cgroup v2。可用内存至少 3 GiB。单 worker，Kotlin 在 Gradle 进程内编译，全量测试先单独编译 App 单测，退出编译进程后再运行 Gradle test，正式包依次独立运行 Kotlin 编译、发布 lint 分析、R8 压缩及最终组装。R8 阶段 JVM 仅使用一个逻辑处理器。各阶段失败即停止，避免多个阶段的 JVM 内存同时驻留。每阶段 MemoryHigh 2850M、MemoryMax 3000M、MemorySwapMax 0、CPUQuota 150%。优先使用 JAVA_HOME 或 Android Studio JBR。可选 UI 静态检查仅提供建议。
 - 默认输出 app/android/app/build/outputs/apk/debug/app-debug.apk。加 `--release` 生成 release/app-release.apk，检查正式包名、arm64-v8a、非调试、v2/v3 签名和 zipalign，输出 SHA-256。架构及包名由 Gradle 控制。
 - `--no-install` 只跳过 ADB，不能阻止服务器更新。默认选择首个在线设备，`--device` 可按机型或序列号筛选。ADB 安装失败时尝试把 APK 放到手机 Download 目录，不代表安装成功。Debug 包名带 .debug，正式包名为 dev.ddgrcf.sidekick。签名不一致时先核对来源，保留原应用数据。
 

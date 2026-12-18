@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Features
+- Bridge 切换历史分页后释放会话正文，空闲时回收可重建的历史缓存。慢连接合并同一轮次的连续草稿，尾段按剩余等待时间调度。
+- Android 0.3.23 优先写入新轮次的用户消息和首条回复，缩短连续草稿的合并窗口，增加首段到达和帧回调耗时记录。
+- Android 长会话从本地完整轮次开始读取，附件按需解码并精简进度和失败操作；Bridge 为日志摘要增加 SQLite 索引与有界分页缓存。
+- Android 历史页按主会话展示，点击右侧关联数量在底部查看 Fork 和只读子任务。搜索直接显示匹配的记录。
+- Android 会话顶部默认显示本轮耗时或 Git 分支，无仓库时显示目录。点击展开摘要，停留 5 秒自动收起，再次点击打开详情。
+- Android 对话在首条消息、跨天或间隔至少 30 分钟时显示本地时间，历史和实时消息共用。
+- 实时消息和历史分页均识别手机上传的附件，保留原始引用，卡片显示文件原名。
+- Android 图片和小文档可见 160 毫秒后按需预览，所有附件共享分片并发额度。
+- 已配对设备可以按路径读取 Bridge 账号可读的工作区外普通文件。助手消息和历史分页支持本地 HTML、SVG、图片等附件卡片，普通链接仍按需下载。
 - 构建前检查模块依赖，增加隔离容器内对照测量 Bridge、Relay 启动和内存的脚本。
 - 控制面按五类能力拆分，Relay 的 SQLx 查询统一在单连接入口执行，连接等待上限为 5 秒。
 - Relay 存储及 OpenCode、Devin、Agy 历史读取统一使用 SQLx 0.9，保留 SQLite 文件格式，OpenCode 的消息和部件在同一读事务内获取。
@@ -40,6 +49,20 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Android 会话、新建和历史列表采用独立的 Agent 品牌矢量图，区分 Codex、OpenAI、Devin、OpenCode 和 Shell。正式包分进程编译、检查和压缩，减少内存叠加。
+- OpenCode 执行中可以追加消息，上一轮完成后依次发送，停止时标明未发送内容。首次连接合并 ACP 窗口与计数，恢复 Devin 时读取主链指标。 Android 补查不再覆盖已经收到的实时配置。
+- Android 输入框上方的引用卡片按可用行宽布局，修复较宽屏幕左圆角、引号和作者文字被裁切的问题。
+- Agy 密钥环超时后按需检查临时回退标记，仅在密钥环已解锁且 CLI 明确未登录时重试，失败还原并退避。
+- Android 新建会话和 /quota 使用细线表示查询中，缺失数据使用短横线，刷新保留已有额度。
+- Android 顶部胶囊只显示实际信息，省略占位文字和重复分支名，无额外信息时直接打开工作区。
+- 权限面板按原生能力展示，Codex 和 Claude 以实际设置回执为准。会话忙碌时拒绝切换，设置默认模型不再附带权限。
+- 工作区按会话定位目录。Android 保留入口，将按压反馈限制在小按钮内。新建面板主动查询已安装工具的可用额度，区分未订阅、暂缺和过期数据。
+- Android 图片和视频用半透明底栏显示图标和图注。文档、音频和文件沿用同一套说明，保存和分享保留原名。小视频仅在可见后按需生成封面。
+- Android 在助手正文的 Markdown 附件标记处显示对应卡片，多张截图跟随各自标题，普通下载链接保持原样。
+- 长对话恢复时按原序号载入最近消息，较早记录仍可从磁盘分页读取。
+- Android 从下载记录安装 APK 时优先通过 FileProvider 授权读取完整缓存，失效后可重新下载。
+- 聊天内的工作区文件链接支持绝对和相对路径，下载后直接选择打开应用，再次点击复用本地文件。APK 保留单独安装流程。
+- Android 自动标题去除易被模型照抄的示例，校验最近对话中的关键词。标题和摘要各自记录进度，避免漏掉待总结的消息。
 - 独立终端随工作站提供，所有已配对设备可在允许的目录新建和挂接 Shell。同一目录可同时开启多个终端。Agent 白名单继续限制 Agent 启动。
 - 切换终端时按工具传递原会话编号，Agy 使用 agy --conversation，OpenCode 使用 --session。新终端继承工作站的工具搜索路径，窗口缺失或已退出时明确报错。
 - Codex 恢复时若编号未命中历史索引，使用 Bridge 核验过的本地历史文件重试一次。Codex 和 Agy 等 ACP 工具的启动错误按阶段显示，保留数字错误码并过滤原始报文。

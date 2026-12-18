@@ -1,8 +1,8 @@
 # sidekick bridge skills
 
-让 AI agent 知道 sidekick bridge 的媒体通道：**在回复里写出文件路径，图片 / 视频 / 音频 / APK 就会作为附件发到用户的手机**；反过来，手机上传的附件落在会话工作区的 `.sidekick/attachments/`。
+让 AI agent 知道 sidekick bridge 的媒体通道：**在回复里写出文件路径，支持的图片、HTML、SVG、Markdown 和音视频可以自动成卡。普通链接按需打开，APK 等任意普通文件可以显式投递**；反过来，手机上传的附件落在会话工作区的 `.sidekick/attachments/`。
 
-只写文档，不含可执行代码。行为以 `app/server/internal/bridge/media.go`、`media_upload.go` 为准。
+只写文档，不含可执行代码。行为以 `app/server/src/bridge/media.rs`、`media/attachments.rs` 和 `media_upload.rs` 为准。
 
 ## 安装
 

@@ -10,13 +10,14 @@ args=(--no-daemon --max-workers=1 -PomsOfficial=true -Pkotlin.compiler.execution
 if (( offline )); then args+=(--offline); fi
 
 gradle_phase() {
-  local memory=$1
+  local memory=$1 processors=2
   shift
+  if [[ $1 == :app:minifyReleaseWithR8 ]]; then processors=1; fi
   awk '/^MemAvailable:/ {ok=($2 >= 3145728)} END {exit !ok}' /proc/meminfo ||
     { echo "可用内存不足 3 GiB 或无法读取" >&2; return 1; }
   systemd-run --user --scope --quiet -p MemoryHigh=2850M -p MemoryMax=3000M \
     -p MemorySwapMax=0 -p CPUQuota=150% nice -n 15 ./gradlew "${args[@]}" \
-    "-Dorg.gradle.jvmargs=$memory -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Dfile.encoding=UTF-8" "$@"
+    "-Dorg.gradle.jvmargs=$memory -XX:ActiveProcessorCount=$processors -XX:+UseSerialGC -Dfile.encoding=UTF-8" "$@"
 }
 
 test_memory='-Xmx1580m -XX:MaxMetaspaceSize=640m'
@@ -38,4 +39,11 @@ case "$tests" in
   skip) ;;
   *) exit 2 ;;
 esac
-gradle_phase '-Xmx1700m -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m' ":app:assemble${variant^}"
+package_memory='-Xmx1700m -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m'
+if [[ "$variant" == release ]]; then
+  # Drop compiler, lint and shrinker heaps before starting the next phase.
+  gradle_phase "$test_memory" :app:compileReleaseKotlin
+  gradle_phase "$package_memory" :app:lintVitalAnalyzeRelease
+  gradle_phase "$package_memory" :app:minifyReleaseWithR8
+fi
+gradle_phase "$package_memory" ":app:assemble${variant^}"
