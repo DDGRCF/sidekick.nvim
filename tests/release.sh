@@ -44,3 +44,21 @@ if CORRUPT=1 "${publish[@]}" >/dev/null 2>&1; then exit 1; fi
 [[ $(cat "$stage/draft") == false ]]
 if "${publish[@]}" >/dev/null 2>&1; then exit 1; fi
 echo "Release checks passed"
+
+# Exercise the one-command entry point in isolation. Never call the real publisher.
+mkdir -p "$stage/project/scripts"
+cp scripts/pack "$stage/project/scripts/"
+for entry in release update; do
+  cat > "$stage/project/scripts/$entry" <<'SH'
+#!/usr/bin/env bash
+echo "$(basename "$0") $*"
+SH
+  chmod +x "$stage/project/scripts/$entry"
+done
+pack="$stage/project/scripts/pack"
+[[ $("$pack") == "release android --publish --yes" ]]
+[[ $("$pack" 1.2.3 --dry-run) == "release android 1.2.3" ]]
+[[ $("$pack" --local --offline) == "update android --build-only --release --offline" ]]
+if "$pack" bridge >/dev/null 2>&1; then exit 1; fi
+if "$pack" --skip-tests >/dev/null 2>&1; then exit 1; fi
+echo "Android pack entry checks passed"

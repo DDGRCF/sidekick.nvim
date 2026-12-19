@@ -13,7 +13,7 @@ sha256sum -c "$main.sha256" "$engine.sha256"
 {
   echo "手机只需安装 [主安装包](https://github.com/$repo/releases/download/$tag/$main)。"
   echo
-  echo '可选的 sidekick-engine.apk 由 App 的「设置 → 端侧小模型」下载安装或导入，请勿单独点击安装。更新主包后如需端侧推理，请重新安装对应版本的引擎。'
+  echo '可选的 sidekick-engine.apk 由 App 的「设置 → 端侧小模型」下载安装或导入，请勿单独点击安装。从 0.3.28 起，请通过应用内更新来保留已安装的引擎。手动覆盖主包后如引擎缺失，请在设置中重新下载。'
   echo
   echo 'Codex Fork、子任务状态及限时回答需要配套的新版 Bridge。'
   echo

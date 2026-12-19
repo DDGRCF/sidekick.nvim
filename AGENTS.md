@@ -13,7 +13,7 @@
 ## Rules
 
 - Every change gets a `CHANGELOG.md` entry under a `## [Unreleased]` section at the top of the file (create it if missing), using `### Features` / `### Bug Fixes` / `### Docs` subheadings and a one-line bullet. Never rewrite released sections.
-- Android releases: `./scripts/release --publish` bumps `versionCode`/`versionName`. Never tag a release without that bump — `adb install -r` rejects a non-increasing `versionCode`.
+- Android releases: use `./scripts/pack` for a requested Android package release. It publishes to GitHub by default via `./scripts/release android --publish --yes`, which bumps `versionCode`/`versionName`. Never tag a release without that bump — `adb install -r` rejects a non-increasing `versionCode`.
 - NES gating goes through the `Config.nes.enabled` callback so users can opt out globally (`vim.g.sidekick_nes = false`) or per buffer (`vim.b[buf].sidekick_nes = false`).
 - New options belong in `lua/sidekick/config.lua` — docs are generated from it.
 - `doc/sidekick.nvim.txt` is derived, not authored: run `./scripts/docs` then `./scripts/vimdoc` in the same change that touches `README.md` or any `:Sidekick` method docstring. A stale vimdoc silently hides new commands from `:help`.
@@ -26,7 +26,7 @@
 
 - Remote sync (phone ↔ relay ↔ bridge): read `app/server/docs/design-v3.md` (Rust), `app/server/AGENTS.md` and `app/docs/remote-sync-android.md` (Kotlin) before touching `app/server` or `app/android`.
 - Use `./scripts/update <target> --build-only` for verification without deployment. For Android, `--focused` selects the tracked regression suite. Report it separately from full tests. Obtain authorization for each deployment. A delayed Bridge switch is pending until its systemd journal confirms success.
-- Release & update: `./scripts/update <relay|bridge|server|android|all>` (`--release` for a signed APK); versioned releases use `./scripts/release`. Details: `app/docs/update-workflow.md`.
+- Release & update: `./scripts/update <relay|bridge|server|android|all>` (`--release` for a signed APK); use `./scripts/pack --local` for a local signed build or `./scripts/pack --dry-run` to preview a release. Details: `app/docs/update-workflow.md`.
 - `skills/` – bridge media agent skills（发布用，安装 / 结构见 `skills/README.md`）· `.agents/skills/` – 本地开发 skills（agy-frontend / unslop / unslop-anything）
 - `lua/sidekick/nes/diff.lua` – diff core
 - `lua/sidekick/nes/init.lua` – NES orchestration

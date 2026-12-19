@@ -3,7 +3,14 @@
 ## [Unreleased]
 
 ### Features
+- Android 首页显示 GitHub 新版本，设置支持手动检查更新，已安装推理引擎时随主程序一起校验和安装。
+- 新增 `./scripts/pack` 一键测试、签名并发布 Android 至 GitHub，支持本地构建、预演和 RC 转正式版。
+- Android 历史列表将关联数量移到首行并对齐时间，空闲状态改为灰字，单行预览隐藏链接地址和本地路径，长按可查看概要。
+- Android 端侧小模型增加本地引擎诊断日志，记录选取文件、读取、校验及系统安装结果，支持复制和清空。
 - Bridge 和 Android 按任务编号合并 Claude 后台通知、Pi/OMP 执行结果和 ACP 子任务，保留跨轮状态及只读历史入口。
+- Android 统一全应用搜索栏组件（`SidekickSearchField` / `SidekickTopSearchBar`）：工作站与会话顶栏改为原地平滑展开搜索，其余文件、下载、附件、模型及过滤搜索统一为圆角柔和胶囊样式并补齐清除按钮。
+- Android 补齐动态骨架屏、工作站跨标签搜索跳转、登录只读中继卡片与 TOTP 自动提交，并在设置页显示实际终端字体名称。
+- Android 优化 P0/P1 UI 体验：工作站会话/历史页补齐 Snackbar 操作反馈、按语义区分左滑图标与配色、统一 48dp 触控热区、顶栏增加滚动分层与细分隔线、精简历史标签与空状态组件，并让会话详情元信息支持自动换行。
 - Android 聊天右上角胶囊单击直达工作区文件或后台任务，显示本轮任务数、状态和耗时，分组查看历史子任务。
 - Android 发布流程自动核对主包和引擎、推送版本标签并验证 GitHub 草稿的四个附件，校验成功后公开。
 - Android 正式主包拆出 LiteRT 原生库，设置支持按需下载和导入同版本签名引擎，未安装时可使用远程会话。
@@ -60,7 +67,11 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
-- 聊天详情同时显示 Gemini 5 小时、每周及 Claude/GPT 的剩余额度和本地重置日期，避免混合额度只展示一项。
+- Android 对话页右上角工作区和任务胶囊的按压波纹限制在圆角轮廓内，保留原有触摸范围。
+- Android 导入引擎前先申请安装权限，授权后继续选文件，前台展示安装确认并提供重试和错误提示。
+- Android 工作站与聊天搜索固定顶栏高度并淡入淡出，平滑切换计数和清空按钮，修复输入焦点、键盘搜索键及空列表跨标签提示。
+- 聊天顶部恢复单行摘要，模型选择页按各自额度窗口展示 Gemini 与 Claude/GPT 重置时间，切换模型不沿用上一行的时间。
+- Android 模型搜索的测试标记指向可编辑输入框，恢复输入和清空搜索的回归验证。
 - Neovim 关闭 Agent 选择器后仅刷新当前 OpenCode 的 tmux 客户端，避免背景色断层。交接引用文件保留实际换行，避免多行输出被识别成二进制。
 - Android 0.3.26 统一聊天文件链接、附件和下载记录的打开方式，增加 Markdown 摘要排版、JSON 和表格预览。
 - Android 0.3.25 等待模型和档位确认，切换后按需补查上下文，用量未知时显示短横线。

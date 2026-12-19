@@ -1,6 +1,6 @@
 # OMS 更新与发布
 
-在主仓库根目录执行。主仓库、app/server、app/android 使用 rust 分支。日常验证、构建和部署统一用 `./scripts/update`。生成签名包不会修改版本、创建标签或对外发布。版本发布才使用 `./scripts/release`。两者与 App 内更新 Agent CLI 的功能各自独立。
+在主仓库根目录执行。主仓库、app/server、app/android 使用 rust 分支。日常验证、构建和部署统一用 `./scripts/update`。生成签名包不会修改版本、创建标签或对外发布。Android 默认使用 `./scripts/pack` 发布到 GitHub，内部调用 `./scripts/release`。两者与 App 内更新 Agent CLI 的功能各自独立。
 
 ## 先验证
 
@@ -85,11 +85,12 @@ Rust 通过 app/server/Makefile 串行执行 make verify、make lab-build、make
 3. **Android 正式发布** 使用下面的流程。先提交 Android 子模块源码、更新 Android 和主仓库的更新记录。确认当前 Android 分支为 rust，远端分支没有本地缺少的提交，gh 已登录且有发布权限。
 
 ```bash
-./scripts/release android
-./scripts/release android --publish --yes
+./scripts/pack --dry-run
+./scripts/pack
+./scripts/pack --local
 ```
 
-默认预览下一补丁版本。可传入更高的 X.Y.Z，或传入 --previous-apk 配合上一版正式 APK 检查签名和版本。--offline 只限制 Gradle 的依赖解析。授权发布后脚本自动完成以下步骤。
+`./scripts/pack` 默认运行全量测试并直接发布到 GitHub，递增补丁版本或将当前 RC 转为同号正式版。使用 `--dry-run` 只预览，使用 `--local` 按当前版本构建签名包，不推送、不安装。底层 `./scripts/release android` 仍默认预演。可传入更高的 X.Y.Z，或传入 --previous-apk 配合上一版正式 APK 检查签名和版本。--offline 只限制 Gradle 的依赖解析。授权发布后脚本自动完成以下步骤。
 
 1. 递增 versionCode 和 versionName。运行测试、发布检查、R8 与正式签名构建。构建失败且版本文件没有被另外编辑时恢复原版本。
 2. 检查主 APK 没有打进推理引擎、引擎没有额外 dex，两个包的名称、版本号和签名一致，主包记录的摘要与配套引擎一致。文件位于 /tmp/sidekick-deploy/vX.Y.Z/，两个 APK 各有一份 SHA-256 文件。
@@ -105,4 +106,4 @@ scripts/lib/publish-android "$tag" "/tmp/sidekick-deploy/$tag" DDGRCF/sidekick.a
 
 正式版将四个 LiteRT arm64 库放在 config.litert 分包中。Gradle 从本次依赖图取出原生库，调用 Android SDK 的 aapt2、zipalign 和 apksigner 生成 sidekick-engine.apk。Debug 和实验包保留内置引擎。
 
-用户只安装主 APK。需要本地推理时，在「设置 → 端侧小模型」下载同版本分包或导入配套文件，允许当前应用发起安装并确认系统提示。引擎文件不可单独点击安装。主包校验文件大小和摘要后，通过 PackageInstaller 的 MODE_INHERIT_EXISTING 提交，系统校验版本和签名。升级主包后如果引擎缺失，需要重新安装对应版本。模型权重独立存放。项目发布流程测试可运行 bash tests/update.sh 和 bash tests/release.sh。
+用户只安装主 APK。需要本地推理时，在「设置 → 端侧小模型」下载同版本分包或导入配套文件，允许当前应用发起安装并确认系统提示。引擎文件不可单独点击安装。主包校验文件大小和摘要后，通过 PackageInstaller 的 MODE_INHERIT_EXISTING 提交，系统校验版本和签名。从 0.3.28 起，正式包在进入前台时检查 GitHub Releases，进程内成功检查间隔为 6 小时，设置可手动检查。正式版只提示更新的正式版，RC 也接收更新的候选版。用户确认下载后，已安装引擎的设备将同时下载主包和匹配的引擎，校验后在同一个安装会话中更新。手动覆盖主包后如果引擎缺失，需要重新安装对应版本。模型权重独立存放。项目发布流程测试可运行 bash tests/update.sh 和 bash tests/release.sh。
