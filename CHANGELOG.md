@@ -67,6 +67,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Android 限制长对话首屏及中继接收队列，断线取消旧队列，端侧推理取消或出错后恢复闲置卸载，并在系统退出记录中附带内存与连接采样。
 - 修复 Agy 等 ACP 会话在列表已空闲、进入聊天却又显示执行中的问题，空闲时不再回放上一轮的活跃草稿。
 - Android 对话页右上角工作区和任务胶囊的按压波纹限制在圆角轮廓内，保留原有触摸范围。
 - Android 导入引擎前先申请安装权限，授权后继续选文件，前台展示安装确认并提供重试和错误提示。
