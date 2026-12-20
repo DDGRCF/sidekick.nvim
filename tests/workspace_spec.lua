@@ -14,6 +14,7 @@ describe("cli workspace", function()
   local session_sessions
   local executable
   local info
+  local warn
   local did_setup
   local workspace_enabled
   local workspace_autorestore
@@ -30,6 +31,7 @@ describe("cli workspace", function()
     session_sessions = Session.sessions
     executable = vim.fn.executable
     info = Util.info
+    warn = Util.warn
     did_setup = Workspace.did_setup
     workspace_enabled = Config.cli.workspace.enabled
     workspace_autorestore = Config.cli.workspace.autorestore
@@ -58,6 +60,7 @@ describe("cli workspace", function()
     Session.sessions = session_sessions
     vim.fn.executable = executable
     Util.info = info
+    Util.warn = warn
     Workspace.did_setup = did_setup
     Config.cli.workspace.enabled = workspace_enabled
     Config.cli.workspace.autorestore = workspace_autorestore
@@ -191,6 +194,7 @@ describe("cli workspace", function()
     local cwd = Session.cwd({})
     Util.set_state("cli-workspace", {
       version = 1,
+      last_exit = { [cwd] = { old = "shared" } },
       agents = {
         {
           key = "old",
@@ -210,6 +214,9 @@ describe("cli workspace", function()
     local items = Workspace.candidates({})
     assert.are.equal(1, #items)
     assert.are.equal(live.key, items[1]._runtime_sid)
+    local startup = Workspace.candidates({ automatic = true })
+    assert.are.equal(1, #startup)
+    assert.are.equal(live.key, startup[1]._runtime_sid)
   end)
 
   it("leaves workspace restore user-driven by default", function()
@@ -248,6 +255,176 @@ describe("cli workspace", function()
     assert.are.same(terminal.forked_from, state.agents[1].forked_from)
     assert.are.equal("codex workspace-agent", state.panels[1].active)
     assert.is_true(state.panels[1].pinned["codex workspace-agent"])
+  end)
+
+  local providers = vim.tbl_keys(Config.cli.tools)
+  table.sort(providers)
+  providers[#providers + 1] = "custom-agent"
+  for _, provider in ipairs(providers) do
+    it("requires a real turn for " .. provider .. " across direct and mux terminals", function()
+      local Activity = require("sidekick.cli.activity")
+      local cwd = Session.cwd({})
+      -- Model an adapter which assigns an exact id immediately, even on a blank screen.
+      local tool = { name = provider, config = {} }
+      terminal = {
+        id = "test-" .. provider,
+        sid = "sid-" .. provider,
+        instance_id = "instance",
+        tool = tool,
+        cwd = cwd,
+        backend = "terminal",
+        started = true,
+        buf = vim.api.nvim_create_buf(false, true),
+        is_running = function()
+          return true
+        end,
+        wo = function() end,
+      }
+      Terminal.terminals[terminal.id] = terminal
+      Panel.show(terminal)
+      for _, backend in ipairs({ "terminal", "tmux", "zellij" }) do
+        terminal._sidekick_has_turn = nil
+        terminal.parent = backend ~= "terminal" and { tool = tool, backend = backend, mux_session = "mux" } or nil
+        local logical = Session.logical(terminal)
+        logical.conversation = { provider = provider, id = "conv-" .. provider, resumable = true }
+        Activity.native(terminal, "idle", { event = "SessionStart" })
+        Activity.native(terminal, "working", { event = "PreInvocation" })
+        Activity.input(terminal, "\r")
+        local blank = Workspace.snapshot(true)
+        assert.is_nil(blank.last_exit[cwd][terminal.sid])
+        assert.is_false(blank.agents[1].has_turn)
+
+        terminal._sidekick_pending_text = true
+        Activity.input(terminal, "\r")
+        Activity.native(terminal, "idle", { event = "SessionEnd" })
+        -- Reattaching a new wrapper must retain the parent session's turn.
+        if terminal.parent then
+          terminal._sidekick_has_turn = nil
+        end
+        local used = Workspace.snapshot(true)
+        assert.are.equal(logical.conversation.id, used.last_exit[cwd][terminal.sid])
+        Util.set_state("cli-workspace", used)
+        local agents = Workspace.candidates({ automatic = true })
+        assert.are.equal(1, #agents)
+        assert.are.equal(backend, agents[1].backend)
+        assert.are.equal(provider, agents[1].tool)
+      end
+    end)
+  end
+
+  it("passes wrapper buffer and process ids to discovery for mux-backed agents", function()
+    local captured
+    local tool =
+      { name = "custom", config = { resume = {
+        capture = function(_, session)
+          captured = session
+        end,
+      } } }
+    Session.sessions = function()
+      return {}
+    end
+    Resume.capture_cached({
+      buf = 42,
+      pids = { 2 },
+      parent = {
+        tool = tool,
+        backend = "tmux",
+        mux_session = "mux",
+        pids = { 1 },
+      },
+    })
+    assert.are.equal(42, captured.buf)
+    assert.are.same({ 1, 2 }, captured.pids)
+  end)
+
+  it("only starts the last exit selection and leaves older sessions available to the picker", function()
+    local cwd = Session.cwd({})
+    local record = persisted_record("pi", cwd, "old", "historical")
+    Util.list_state = function()
+      return { record }
+    end
+    local previous = {
+      version = 1,
+      agents = {
+        {
+          key = "old",
+          cwd = cwd,
+          tool = "pi",
+          backend = "terminal",
+          instance_id = "old",
+          conversation = record.data.conversation,
+        },
+      },
+      panels = { { tab = { id = "previous", cwd = cwd }, order = { "old" } } },
+      last_exit = { [cwd] = { old = "historical" }, [cwd .. "/other"] = { other = "keep" } },
+    }
+    Util.set_state("cli-workspace", previous)
+    terminal = {
+      id = "new-pi",
+      sid = "pi new",
+      instance_id = "new",
+      cwd = cwd,
+      backend = "terminal",
+      tool = { name = "pi", config = {} },
+      status = "idle",
+      conversation = { provider = "pi", id = "new", resumable = true },
+      buf = vim.api.nvim_create_buf(false, true),
+      started = true,
+      is_running = function()
+        return true
+      end,
+      wo = function() end,
+    }
+    Terminal.terminals[terminal.id] = terminal
+    Panel.show(terminal)
+    local auto = { automatic = true, cwd = cwd }
+    local state = Workspace.save({ silent = true, exiting = true })
+    assert.are.equal("keep", state.last_exit[cwd .. "/other"].other)
+    assert.are.equal(0, #Workspace.candidates(auto))
+    assert.are.equal(2, #Workspace.candidates({ cwd = cwd }))
+
+    require("sidekick.cli.activity").input(terminal, "\r")
+    assert.is_nil(terminal._sidekick_has_turn)
+    require("sidekick.cli.activity").input(terminal, "hello\r")
+    Panel.hide()
+    Workspace.save({ silent = true, exiting = true })
+    Workspace.save({ silent = true })
+    local agents, panels = Workspace.candidates(auto)
+    assert.are.equal(1, #agents)
+    assert.are.equal("new", agents[1].conversation.id)
+    assert.is_true(panels[1].hidden)
+    assert.are.equal(agents[1].key, panels[1].active)
+    Panel.remove(terminal.id)
+    Workspace.save({ silent = true, exiting = true })
+    assert.are.equal(0, #Workspace.candidates(auto))
+  end)
+
+  it("skips untracked history and Pi control ids without user messages", function()
+    local cwd = Session.cwd({})
+    local path = vim.fn.tempname()
+    local session = {
+      key = "pi",
+      cwd = cwd,
+      tool = "pi",
+      backend = "terminal",
+      instance_id = "new",
+      conversation = { provider = "pi", id = "id", resumable = true, data = { path = path } },
+    }
+    local saved =
+      { version = 1, agents = { session }, panels = { { tab = { id = "tab", cwd = cwd }, order = { "pi" } } } }
+    local opts = { automatic = true }
+    Util.set_state("cli-workspace", saved)
+    assert.are.equal(0, #Workspace.candidates(opts))
+    saved.last_exit = { [cwd] = { pi = "id" } }
+    Util.set_state("cli-workspace", saved)
+    assert.are.equal(0, #Workspace.candidates(opts))
+    vim.fn.writefile({ '{"type":"session"}' }, path)
+    local empty = Workspace.candidates(opts)
+    vim.fn.writefile({ '{"type":"message","message":{"role":"user","content":"hello"}}' }, path, "a")
+    local used = Workspace.candidates(opts)
+    vim.fn.delete(path)
+    assert.are.equal(0, #empty)
+    assert.are.equal(1, #used)
   end)
 
   it("rejects malformed agents without creating placeholder tabs", function()
@@ -554,6 +731,7 @@ describe("cli workspace", function()
       version = 1,
       saved_at = os.time(),
       agents = {},
+      last_exit = { [Session.cwd({})] = { agent = "conversation" } },
       panels = { { tab = { id = "startup", cwd = Session.cwd({}) }, order = {} } },
     })
     Workspace.restore = function(opts)
@@ -588,7 +766,7 @@ describe("cli workspace", function()
     assert.are.equal(1, #scheduled)
     scheduled[1]()
     assert.are.equal(1, restore_calls)
-    assert.are.same({ silent = true }, restore_opts)
+    assert.are.same({ silent = true, automatic = true, cwd = Session.cwd({}) }, restore_opts)
     assert.are.equal(1, picker_calls)
 
     restore_calls = 0
@@ -603,7 +781,7 @@ describe("cli workspace", function()
     assert.are.equal(1, #scheduled)
     scheduled[1]()
     assert.are.equal(1, restore_calls)
-    assert.are.same({ silent = true }, restore_opts)
+    assert.are.same({ silent = true, automatic = true, cwd = Session.cwd({}) }, restore_opts)
 
     vim.api.nvim_create_autocmd = original_create_autocmd
     vim.schedule = original_schedule
@@ -1036,6 +1214,10 @@ describe("cli workspace", function()
   end)
 
   it("retains an agent and marks blocked when async verification fails later", function()
+    local warnings = 0
+    Util.warn = function()
+      warnings = warnings + 1
+    end
     local cwd = vim.fn.getcwd()
     local preflight = Resume.preflight
     local verify_async = Resume.verify_async
@@ -1131,6 +1313,7 @@ describe("cli workspace", function()
     Resume.verify_async = verify_async
     require("sidekick.cli.state").attach = state_attach
 
+    assert.are.equal(0, warnings)
     assert.is_true(closed)
     assert.are.equal(1, #Workspace.retain)
     assert.are.equal("codex async-fail", Workspace.retain[1].key)

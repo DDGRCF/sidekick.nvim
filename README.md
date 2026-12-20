@@ -347,7 +347,7 @@ local defaults = {
     workspace = {
       enabled = true,
       autosave = true,
-      -- Restore saved agents automatically on startup.
+      -- Reopen used conversations left in this directory at the last normal exit.
       autorestore = false,
       restore_tabpages = true,
       -- Limit concurrent native resume verification during startup and command restores.
@@ -848,7 +848,7 @@ Approvals remain in the App. A native handoff stops the original runner after ch
 If opening fails, the Bridge attempts to resume the original conversation. Sharing leaves the runner in place.
 
 Agent workspaces are saved automatically. By default, restore is scoped to agents whose working directory exactly matches
-Neovim's current directory; sessions from other directories remain saved. Restore also includes persisted Bridge/App RPC
+Neovim's current directory. Sessions from other directories remain saved. Manual restore also includes persisted Bridge/App RPC
 session records for that directory, even when the conversation was never opened in a Neovim panel. A conversation whose
 App RPC process is still alive is skipped instead of being resumed twice.
 When no agent is running and a saved workspace exists,
@@ -856,8 +856,10 @@ the normal CLI selector and the empty agent switcher offer actions to start a ne
 During restore,
 Sidekick first reattaches a live tmux/zellij session; if the process is gone, it starts
 the tool's native resume command in a new terminal. Set `cli.workspace.autorestore = true`
-to restore automatically on startup. A failed or unsupported resume is reported and never
-replaced with a metadata-only tab. Use `:Sidekick cli workspace save|restore|status|clear`
+to reopen conversations left in this directory's panels at the last normal exit. Startup skips unused terminals
+and older history. After upgrading from a version without exit records, use `:Sidekick cli workspace select`
+to reopen an older conversation. Automatic verification failures stay quiet. Manual restore reports failures
+without opening placeholder tabs. Use `:Sidekick cli workspace save|restore|status|clear`
 to manage the snapshot explicitly. Exact provider conversation IDs can be supplied by a tool's
 `resume` adapter. Antigravity, Claude, Codex, Cursor, Crush, Grok Build, and OpenCode include exact discovery adapters;
 Copilot and Pi receive a Sidekick-managed UUID at launch, while Oh My Pi reports its provider-generated

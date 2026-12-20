@@ -71,7 +71,7 @@ local defaults = {
     workspace = {
       enabled = true,
       autosave = true,
-      -- Restore saved agents automatically on startup.
+      -- Reopen used conversations left in this directory at the last normal exit.
       autorestore = false,
       restore_tabpages = true,
       -- Limit concurrent native resume verification during startup and command restores.

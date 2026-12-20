@@ -44,10 +44,10 @@ end
 
 --- Capture using only local knowledge, never a network round-trip. Used by
 --- workspace snapshots, which run on every agent state change.
----@param session sidekick.cli.Session
+---@param attached sidekick.cli.Session
 ---@return sidekick.cli.Conversation?
-function M.capture_cached(session)
-  session = Session.logical(session)
+function M.capture_cached(attached)
+  local session = Session.logical(attached)
   local adapter = session.tool and session.tool.config.resume
   if type(adapter) == "table" and not vim.islist(adapter) then
     if type(adapter.capture_cached) == "function" then
@@ -58,7 +58,8 @@ function M.capture_cached(session)
       return
     end
   end
-  return M.capture(session)
+  -- Discovery needs the wrapper buffer and pids as well as the mux parent.
+  return M.capture(attached)
 end
 
 ---@param session sidekick.cli.Session

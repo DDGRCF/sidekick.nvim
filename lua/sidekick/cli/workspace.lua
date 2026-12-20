@@ -29,6 +29,7 @@ local version = 1
 ---@field conversation? sidekick.cli.Conversation
 ---@field forked_from? sidekick.cli.ForkInfo
 ---@field status? sidekick.cli.ActivityStatus
+---@field has_turn? boolean
 ---@field restore_blocked? boolean defer automatic retries while a provider writer conflict remains
 ---@field blocked_count? integer consecutive restores that reported this agent blocked
 ---@field panel_id? string panel (`tab.id`) this agent was last restored into
@@ -36,6 +37,7 @@ local version = 1
 ---@class sidekick.cli.WorkspaceState
 ---@field version integer
 ---@field saved_at integer
+---@field last_exit? table<string,table<string,string>>
 ---@field agents sidekick.cli.WorkspaceAgent[]
 ---@field panels sidekick.cli.WorkspacePanel[]
 
@@ -83,8 +85,25 @@ local function record_blocked_attempt(agent)
   -- Neither a live writer nor an unavailable lock proves the record is invalid.
 end
 
+local function filter_panel(p, agent_keys)
+  p.order = vim.tbl_filter(function(key)
+    return agent_keys[key] == true
+  end, p.order)
+  if type(p.pinned) == "table" then
+    for key in pairs(p.pinned) do
+      if not agent_keys[key] then
+        p.pinned[key] = nil
+      end
+    end
+  end
+  if p.active and not agent_keys[p.active] then
+    p.active = p.order[1]
+  end
+end
+
+---@param exiting? boolean
 ---@return sidekick.cli.WorkspaceState
-function M.snapshot()
+function M.snapshot(exiting)
   local Panel = require("sidekick.cli.panel")
   local panels = Panel.snapshot()
   local wanted = {}
@@ -101,6 +120,12 @@ function M.snapshot()
     end
   end
 
+  local last_exit = exiting and { [Session.cwd({})] = {} } or nil
+  if last_exit then
+    for _, p in ipairs(panels) do
+      last_exit[Session.cwd(p.tab)] = {}
+    end
+  end
   local agents = {}
   local agent_keys = {}
   for _, t in pairs(require("sidekick.cli.terminal").terminals) do
@@ -119,6 +144,18 @@ function M.snapshot()
         end
       else
         local session = Session.logical(t)
+        local conversation = Resume.capture_cached(t)
+        local has_turn = t._sidekick_has_turn
+          or session._sidekick_has_turn
+          or t.forked_from ~= nil
+          or session.forked_from ~= nil
+        if last_exit then
+          local dir = Session.cwd(t)
+          last_exit[dir] = last_exit[dir] or {}
+          if has_turn then
+            last_exit[dir][key] = (conversation and conversation.id) or session.mux_session or t.mux_session
+          end
+        end
         agents[#agents + 1] = {
           key = key,
           tool = t.tool.name,
@@ -127,7 +164,8 @@ function M.snapshot()
           mux_session = session.mux_session or t.mux_session,
           instance_id = t.instance_id,
           title = t.title or session.title,
-          conversation = Resume.capture_cached(t),
+          conversation = conversation,
+          has_turn = has_turn,
           forked_from = vim.deepcopy(t.forked_from or session.forked_from),
           status = t.status,
           panel_id = panel_of[key],
@@ -139,24 +177,12 @@ function M.snapshot()
   -- Keep every panel's references consistent with `agents` so a snapshot can
   -- never fail `validate()` with a dangling panel entry.
   for _, p in ipairs(panels) do
-    p.order = vim.tbl_filter(function(key)
-      return agent_keys[key] == true
-    end, p.order)
-    if type(p.pinned) == "table" then
-      for key in pairs(p.pinned) do
-        if not agent_keys[key] then
-          p.pinned[key] = nil
-        end
-      end
-    end
-    if p.active and not agent_keys[p.active] then
-      p.active = p.order[1]
-    end
+    filter_panel(p, agent_keys)
   end
   table.sort(agents, function(a, b)
     return a.key < b.key
   end)
-  return { version = version, saved_at = os.time(), agents = agents, panels = panels }
+  return { version = version, saved_at = os.time(), agents = agents, panels = panels, last_exit = last_exit }
 end
 
 -- Keep the critical section short: no process discovery, callbacks or
@@ -230,7 +256,8 @@ end
 ---@return string? error
 ---@return string? mode
 ---@return string? reason
-local function restore_agent(saved, discovered)
+---@param silent? boolean
+local function restore_agent(saved, discovered, silent)
   for _, field in ipairs({ "key", "tool", "cwd", "backend", "instance_id" }) do
     if type(saved[field]) ~= "string" or saved[field] == "" then
       return nil, ("invalid saved agent field `%s`"):format(field)
@@ -317,6 +344,7 @@ local function restore_agent(saved, discovered)
   -- writes its transcript once it is up. Waiting synchronously here froze every
   -- window in the editor, so hand the terminal back immediately and keep the
   -- tab in `starting` until the answer arrives.
+  local report_async_failure = not silent and not M.worker
   local saved_copy = vim.deepcopy(saved)
   terminal._sidekick_verifying = true
   terminal._sidekick_saved = saved_copy
@@ -355,9 +383,14 @@ local function restore_agent(saved, discovered)
     local retained = vim.deepcopy(saved_copy)
     if resume_blocked(reason) then
       record_blocked_attempt(retained)
-      Util.warn(blocked_message(saved_copy.tool, reason))
-    else
-      Util.warn(("Native `%s` resume verification failed: %s"):format(saved_copy.tool, reason or "unknown"))
+    end
+    -- The command worker reports all failures together once verification finishes.
+    if report_async_failure then
+      if resume_blocked(reason) then
+        Util.warn(blocked_message(saved_copy.tool, reason))
+      else
+        Util.warn(("Native `%s` resume verification failed: %s"):format(saved_copy.tool, reason or "unknown"))
+      end
     end
     remember_retained(retained)
     if Config.cli.workspace.enabled and Config.cli.workspace.autosave and not M.restoring then
@@ -472,14 +505,14 @@ local function validate(saved)
   end
 end
 
----@param opts? {silent?:boolean}
+---@param opts? {silent?:boolean,exiting?:boolean}
 ---@return sidekick.cli.WorkspaceState?
 ---@return string? error
 function M.save(opts)
   if M.restoring then
     return nil, "Restore in progress"
   end
-  local state = M.snapshot()
+  local state = M.snapshot(opts and opts.exiting)
   local owned = {}
   for _, agent in ipairs(state.agents) do
     owned[agent.key] = true
@@ -492,6 +525,11 @@ function M.save(opts)
     -- Merge directly from the latest disk copy. Never take ownership of tabs
     -- opened in another editor merely because they were present on disk.
     if previous and not validate(previous) then
+      -- Save exit membership before merging retained failures and other editors.
+      -- An empty map deliberately supersedes an older non-empty layout.
+      if type(previous.last_exit) == "table" then
+        state.last_exit = vim.tbl_extend("force", previous.last_exit, state.last_exit or {})
+      end
       local present, panels = {}, {}
       for _, agent in ipairs(state.agents) do
         present[agent.key] = true
@@ -606,10 +644,9 @@ local function persisted_agents(cwd)
       }
       if
         record.key == expected
-        and (
-          conversation == nil
-          or (type(conversation) == "table" and type(conversation.id) == "string" and conversation.id:find("%S"))
-        )
+        and (conversation == nil or (type(conversation) == "table" and type(conversation.id) == "string" and conversation.id:find(
+          "%S"
+        )))
         and (not cwd or agent_cwd == cwd)
         and not lacks_exact_conversation(agent)
       then
@@ -753,33 +790,69 @@ function M.scope(opts)
     end
 end
 
+-- Pi creates a control id before the first prompt. Reject missing and
+-- metadata-only transcripts without reading an entire conversation.
+local function has_transcript(agent)
+  local data = type(agent.conversation) == "table" and agent.conversation.data
+  if (agent.tool ~= "pi" and agent.tool ~= "omp") or type(data) ~= "table" or type(data.path) ~= "string" then
+    return true
+  end
+  local stat = vim.uv.fs_stat(data.path)
+  if not stat or stat.type ~= "file" or stat.size == 0 then
+    return false
+  end
+  local file = io.open(data.path, "r")
+  if not file then
+    return false
+  end
+  local head = file:read(65536) or ""
+  file:close()
+  return head:find('"role"%s*:%s*"user"') ~= nil or stat.size > #head
+end
+
 local function scoped_workspace(saved, opts)
   opts = opts or {}
-  local _, matches_dir = M.scope(opts)
+  local cwd, matches_dir = M.scope(opts)
+  local exit = opts.automatic and type(saved.last_exit) == "table" and saved.last_exit[cwd]
   local function include(agent)
     return (not opts.keys or opts.keys[agent.key]) and matches_dir(agent.cwd)
   end
   local keys = {}
   local saved_agents = vim.tbl_filter(function(agent)
     local matches = include(agent)
+    if matches and opts.automatic then
+      local id = not lacks_exact_conversation(agent) and agent.conversation.id or agent.mux_session
+      matches = agent.has_turn ~= false
+        and type(exit) == "table"
+        and type(id) == "string"
+        and id ~= ""
+        and exit[agent.key] == id
+        and has_transcript(agent)
+    end
     if matches then
       keys[agent.key] = true
     end
     return matches
   end, saved.agents)
+  if opts.automatic and #saved_agents == 0 then
+    return {}, {}
+  end
   local remote = vim.tbl_filter(function(a)
-    return matches_dir(a.cwd)
-  end, persisted_agents())
+    return matches_dir(a.cwd) and (not opts.automatic or a._runtime_active)
+  end, persisted_agents(opts.automatic and cwd or nil))
   for _, entry in ipairs(opts.history or {}) do
     if matches_dir(entry.cwd) and not lacks_exact_conversation(entry) then
       table.insert(remote, entry)
     end
   end
   -- Merge live writer information even when only a saved key was selected.
-  local agents = vim.tbl_filter(include, merge_restore_agents(saved_agents, remote))
+  local agents = vim.tbl_filter(function(agent)
+    return include(agent) and (not opts.automatic or not agent._remote)
+  end, merge_restore_agents(saved_agents, remote))
   local panels = vim.tbl_filter(function(panel)
     if
       #panel.order == 0
+      and not opts.automatic
       and not opts.keys
       and type(panel.tab.cwd) == "string"
       and panel.tab.cwd ~= ""
@@ -798,6 +871,9 @@ local function scoped_workspace(saved, opts)
 
   local referenced = {}
   for _, panel in ipairs(panels) do
+    if opts.automatic then
+      filter_panel(panel, keys)
+    end
     for _, key in ipairs(panel.order) do
       referenced[key] = true
     end
@@ -905,13 +981,19 @@ function M.restore(opts)
         agent._runtime_sid = nil
         agent_ok, mode, reason = true, "blocked", "active_writer"
       else
-        agent_ok, terminal, err, mode, reason = pcall(restore_agent, agent, discovered)
+        agent_ok, terminal, err, mode, reason = pcall(restore_agent, agent, discovered, silent)
       end
       if agent_ok and terminal then
         M.owned = M.owned or {}
         M.owned[agent.key] = true
         if terminal._sidekick_verifying then
           table.insert(pending, terminal)
+        end
+        -- A manually reopened empty panel is still empty. Older records did
+        -- not track submissions, so explicit selection remains authoritative.
+        if agent.has_turn ~= false then
+          terminal._sidekick_has_turn = true
+          Session.logical(terminal)._sidekick_has_turn = true
         end
         restored[agent.key] = terminal
         restore_modes[agent.key] = mode
@@ -1082,7 +1164,13 @@ function M.restore(opts)
       end
     end
     M.partial = #failed > 0 or blocked_count > 0 or #panel_failures > 0 or not discarded_ok
-    return { restored = restored_count, pending = pending_count, failed = failed, modes = modes, panel_failures = panel_failures }
+    return {
+      restored = restored_count,
+      pending = pending_count,
+      failed = failed,
+      modes = modes,
+      panel_failures = panel_failures,
+    }
   end, debug.traceback)
   M.restoring = false
   if
@@ -1189,6 +1277,11 @@ function M.clear(opts)
     end
     count = vim.tbl_count(keys)
     discard_agents(saved, keys)
+    for dir in pairs(type(saved.last_exit) == "table" and saved.last_exit or {}) do
+      if matches(dir) then
+        saved.last_exit[dir] = nil
+      end
+    end
     saved.panels = vim.tbl_filter(function(p)
       return #p.order > 0 or not (p.tab.cwd and matches(p.tab.cwd))
     end, saved.panels)
@@ -1240,12 +1333,15 @@ function M.start_restore(opts)
 end
 
 local function schedule_autorestore()
-  if M.restore_pending or not M.has_saved_agents() then
+  local cwd = Session.cwd({})
+  local saved = Util.get_state(state_key)
+  local exit = type(saved) == "table" and type(saved.last_exit) == "table" and saved.last_exit[cwd]
+  if M.restore_pending or type(exit) ~= "table" or not next(exit) then
     return
   end
   M.restore_pending = true
   vim.schedule(function()
-    M.start_restore({ silent = true })
+    M.start_restore({ silent = true, automatic = true, cwd = cwd })
   end)
 end
 
@@ -1319,7 +1415,7 @@ function M.setup()
     group = Config.augroup,
     callback = function()
       if Config.cli.workspace.autosave and not M.restoring then
-        M.save({ silent = true })
+        M.save({ silent = true, exiting = true })
       end
     end,
   })

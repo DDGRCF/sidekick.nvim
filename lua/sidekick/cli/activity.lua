@@ -300,6 +300,21 @@ local function complete_later(terminal)
   end)
 end
 
+-- A status alone can come from startup hooks or a repaint. Only a submitted
+-- prompt or an explicit turn boundary is evidence for automatic restore.
+local turn_events = {
+  UserPromptSubmit = true,
+  beforeSubmitPrompt = true,
+  agent_start = true,
+}
+
+local function mark_turn(terminal)
+  terminal._sidekick_has_turn = true
+  if terminal.parent then
+    terminal.parent._sidekick_has_turn = true
+  end
+end
+
 --- Apply an authoritative native lifecycle event. Native states do not use
 --- the quiet-output completion heuristic: the hook stream itself carries the
 --- next turn boundary.
@@ -309,6 +324,9 @@ end
 function M.native(terminal, status, data)
   if type(status) ~= "string" then
     return
+  end
+  if type(data) == "table" and turn_events[data.event] then
+    mark_turn(terminal)
   end
   if status == "working" or status == "waiting" or status == "done" then
     terminal._sidekick_working = true
@@ -367,6 +385,10 @@ end
 ---@param terminal sidekick.cli.Terminal
 ---@param input? string
 function M.input(terminal, input)
+  if terminal._sidekick_pending_text or (type(input) == "string" and input:find("%S")) then
+    mark_turn(terminal)
+  end
+  terminal._sidekick_pending_text = nil
   stop_timer(terminal)
   -- The previous native lifecycle state is stale the moment the user submits
   -- input. Remember its sequence so a prior `Stop` cannot win the race

@@ -30,6 +30,20 @@ describe("cli devin provider", function()
     assert.is_true(conversation.resumable)
   end)
 
+  it("keeps an explicitly resumed session when another conversation is newer", function()
+    local adapter = assert(loadfile("sk/cli/devin.lua"))().resume
+    local tool = { cmd = { "devin", "--resume", "older" } }
+    local session = { cwd = "/tmp" }
+    assert.are.equal("newer-session", adapter.capture({}, session).id)
+    assert.are.equal("older", adapter.capture(tool, session).id)
+    assert.are.equal("older", adapter.capture_cached(tool, session).id)
+    local id
+    adapter.capture_async(tool, session, function(c)
+      id = c.id
+    end)
+    assert.are.equal("older", id)
+  end)
+
   it("ignores sessions from other working directories", function()
     Util.exec = function()
       return {},

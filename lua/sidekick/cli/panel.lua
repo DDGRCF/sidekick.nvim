@@ -1964,6 +1964,7 @@ local function remember_live_size(p)
 end
 
 ---@class sidekick.cli.WorkspacePanel
+---@field hidden? boolean
 ---@field tab {id:string,index:integer,cwd:string}
 ---@field order string[]
 ---@field active? string
@@ -2000,6 +2001,7 @@ function M.snapshot()
       end
       local active = terminal(p.active)
       ret[#ret + 1] = {
+        hidden = not valid(p.win),
         tab = { id = id, index = tab_index[tab] or 1, cwd = cwd },
         order = order,
         active = active and M.workspace_key(active) or nil,
@@ -2054,6 +2056,9 @@ function M.restore(saved, agents)
     or order[1]
   if p.active then
     M.select(p.active)
+    if saved.hidden and #existing_order == 0 then
+      M.hide()
+    end
   end
   persist_tabs(p)
   M.refresh()
@@ -2243,13 +2248,24 @@ function M.setup()
     end,
   })
   vim.on_key(function(key)
-    if key ~= "\r" or vim.fn.mode() ~= "t" then
+    if vim.api.nvim_get_mode().mode ~= "t" then
       return
     end
     local id = vim.b.sidekick_session_id
     local t = id and terminal(id) or nil
-    if t then
+    if not t then
+      return
+    end
+    if key == "\r" then
       require("sidekick.cli.activity").input(t, key)
+    elseif not t._sidekick_has_turn then
+      -- Keep a flag only. An empty Enter (e.g. accepting a trust prompt)
+      -- should not make a new terminal eligible for the next startup.
+      if key == "\21" or key == "\27" then
+        t._sidekick_pending_text = nil
+      elseif key:byte() ~= 0x80 and key:find("[^%s%c]") then
+        t._sidekick_pending_text = true
+      end
     end
   end, vim.api.nvim_create_namespace("sidekick.cli.activity"))
 end

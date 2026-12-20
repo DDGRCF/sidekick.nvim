@@ -77,6 +77,7 @@ local Util = require("sidekick.util")
 ---@field last_activity? integer
 ---@field activity_timer? uv.uv_timer_t
 ---@field output_timer? uv.uv_timer_t
+---@field _sidekick_pending_text? boolean
 ---@field _sidekick_working? boolean
 ---@field _sidekick_unread? boolean
 ---@field _sidekick_ready? boolean
@@ -902,6 +903,8 @@ function M:send(input)
   end
   if input:find("[\r\n]") then
     Activity.input(self, input)
+  elseif input:find("%S") then
+    self._sidekick_pending_text = true
   end
   table.insert(self.send_queue, input)
   self:_schedule_send(0)

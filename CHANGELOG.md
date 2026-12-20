@@ -84,6 +84,8 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- 全部内置与自定义 Agent 共用对话判定，保留 tmux 和 Zellij 的会话信息，避免 Devin 恢复时串到同目录的较新对话。
+- Neovim 自动恢复仅加载当前目录上次退出时仍打开的有效对话，保留面板显隐，跳过空白会话和旧历史，避免重复弹出验证失败通知。
 - 修复 BufferLine 加载后 Sidekick 选中标签的状态图标、标题和关闭按钮残留旧背景色的问题。
 - iOS 校验模型与强度切换回执，同步侧栏和聊天标题，隔离离线副本，并根据剪贴板变化更新复制反馈。
 - Android 手动压缩仅在收到明确结果后显示成功或失败，防止对话插入、历史回放和未受理请求造成进度错乱。

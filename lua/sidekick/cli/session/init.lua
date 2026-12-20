@@ -22,6 +22,7 @@ M._attached = {} ---@type table<string,sidekick.cli.Session>
 ---@field instance_id? string unique agent instance id
 ---@field title? string user-facing agent title
 ---@field conversation? sidekick.cli.Conversation native CLI conversation metadata
+---@field _sidekick_has_turn? boolean
 ---@field forked_from? sidekick.cli.ForkInfo
 ---@field skip_resume_prepare? boolean internal flag for provider-native fork commands
 ---@field hidden? boolean start without adding the terminal to a panel

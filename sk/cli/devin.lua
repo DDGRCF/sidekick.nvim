@@ -176,6 +176,16 @@ local function capture_async(cwd, cb)
   end)
 end
 
+-- The list is directory-wide. A newer sibling must never replace the
+-- explicit id of the session this command resumed.
+local function resumed(tool, session)
+  for i, arg in ipairs(tool.cmd or {}) do
+    if arg == "--resume" and tool.cmd[i + 1] then
+      return { id = tool.cmd[i + 1], provider = "devin", resumable = true, data = { cwd = session.cwd } }
+    end
+  end
+end
+
 ---@type sidekick.cli.Config
 return {
   cmd = { "devin" },
@@ -196,13 +206,21 @@ return {
   url = "https://devin.ai",
   resume = {
     args = { "--resume" },
-    capture = function(_, session)
-      return conversation(session.cwd)
+    capture = function(tool, session)
+      return resumed(tool, session) or conversation(session.cwd)
     end,
-    capture_async = function(_, session, cb)
+    capture_async = function(tool, session, cb)
+      local exact = resumed(tool, session)
+      if exact then
+        return cb(exact)
+      end
       capture_async(session.cwd, cb)
     end,
-    capture_cached = function(_, session)
+    capture_cached = function(tool, session)
+      local exact = resumed(tool, session)
+      if exact then
+        return exact
+      end
       -- Read the cache directly: a workspace snapshot must not even schedule a
       -- refresh, because that would reorder autosave work behind a fetch.
       local hit = cache[session.cwd or ""]
