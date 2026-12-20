@@ -119,6 +119,9 @@ local wo = {
     "NormalNC:SidekickChat",
     "EndOfBuffer:SidekickChat",
     "SignColumn:SidekickChat",
+    "WinBar:SidekickCliTab",
+    "WinBarNC:SidekickCliTab",
+    "WinSeparator:SidekickFloatBorder",
     "FloatBorder:SidekickFloatBorder",
     "FloatTitle:SidekickFloatTitle",
   }, ","),
@@ -497,7 +500,11 @@ function M:wo(opts)
   if not win then
     return
   end
-  for k, v in pairs(merge(vim.deepcopy(wo), vim.deepcopy(self.opts.wo), opts or {})) do
+  local defaults = vim.deepcopy(wo)
+  if win == vim.api.nvim_get_current_win() then
+    defaults.winhighlight = defaults.winhighlight:gsub("SidekickFloatBorder", "SidekickFloatBorderActive")
+  end
+  for k, v in pairs(merge(defaults, vim.deepcopy(self.opts.wo), opts or {})) do
     vim.api.nvim_set_option_value(k, v, { win = win, scope = "local" })
   end
 end

@@ -115,12 +115,13 @@ local defaults = {
       tabs = {
         enabled = true,
         max_name_length = 28,
-        show_close = true,
+        -- true shows a close button on every tab, false hides all close buttons.
+        show_close = "active", ---@type boolean|"active"
         show_status = true, -- show the agent activity icon
         show_attention = true, -- show an unread output marker
         show_cwd = false, -- include the agent working directory in the title
-        ---@type "thin"|"thick"|"slant"|"slope"|"padded_slant"|"padded_slope"|{left:string,right:string}
-        separator_style = "thin",
+        ---@type "space"|"thin"|"thick"|"slant"|"slope"|"padded_slant"|"padded_slope"|{left:string,right:string}
+        separator_style = "space",
         --- Set per-tool brand icons here. They are used throughout the CLI UI.
         --- Unconfigured tools use their name in tabs and omit the icon in pickers.
         --- Do not include surrounding whitespace; renderers add their own spacing.
@@ -480,6 +481,41 @@ function M.tools()
   return ret
 end
 
+-- Interpolate in RGB so the panel follows light and dark colorschemes.
+local function mix(a, b, weight)
+  local color = 0
+  for _, unit in ipairs({ 65536, 256, 1 }) do
+    local x, y = math.floor(a / unit) % 256, math.floor(b / unit) % 256
+    color = color + math.floor(x + (y - x) * weight + 0.5) * unit
+  end
+  return color
+end
+
+local function panel_highlights()
+  local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+  -- Transparent themes can still provide a solid winbar for tab contrast.
+  local bg = normal.bg or vim.api.nvim_get_hl(0, { name = "WinBar", link = false }).bg
+  local fg = normal.fg
+  if not (vim.o.termguicolors and bg and fg) then
+    return -- Respect transparent backgrounds and terminal palettes.
+  end
+  local accent = vim.api.nvim_get_hl(0, { name = "DiagnosticInfo", link = false }).fg or fg
+  local dark = vim.o.background == "dark"
+  local chat = normal.bg and mix(bg, 0, dark and 0.07 or 0.02) or nil
+  local bar = mix(bg, 0, dark and 0.18 or 0.05)
+  local muted = mix(bar, fg, 0.72)
+  local function define(name, attrs)
+    attrs.default = true
+    vim.api.nvim_set_hl(0, "Sidekick" .. name, attrs)
+  end
+  define("Chat", { bg = chat, fg = fg })
+  define("FloatBorder", { bg = chat, fg = mix(chat or bg, fg, 0.28) })
+  define("FloatBorderActive", { bg = chat, fg = mix(chat or bg, accent, 0.85) })
+  define("CliTab", { bg = bar, fg = muted })
+  define("CliTabSeparator", { bg = bar, fg = muted })
+  define("CliTabSelected", { bg = mix(bg, fg, 0.10), fg = fg, bold = true })
+end
+
 function M.set_hl()
   local function available(name, fallback)
     return vim.fn.hlexists(name) == 1 and name or fallback
@@ -499,6 +535,8 @@ function M.set_hl()
         attrs[key] = value
       end
     end
+    -- BufferLine sets default=true. Copying it would skip updates to existing decorations.
+    attrs.default = nil
     attrs.bg = surface.bg or "NONE"
     attrs.ctermbg = surface.ctermbg or "NONE"
 
@@ -523,6 +561,7 @@ function M.set_hl()
     end
     derived_highlights[name] = { attrs = vim.deepcopy(current), custom = custom }
   end
+  panel_highlights()
   local links = {
     DiffContext = available_surface("CursorLine", "DiffChange"),
     DiffAdd = "DiffText",
@@ -538,6 +577,7 @@ function M.set_hl()
     NesSignDelete = "DiffDelete",
     Chat = "NormalFloat",
     FloatBorder = available("FloatBorder", "WinSeparator"),
+    FloatBorderActive = "DiagnosticInfo",
     FloatTitle = available("FloatTitle", "Title"),
     CliMissing = "DiagnosticError",
     CliAttached = "Special",
@@ -582,8 +622,7 @@ function M.set_hl()
     CliTabSeparator = available("BufferLineSeparator", "TabLineFill"),
   }
   for from, to in pairs(tabs) do
-    local bufferline = to:find("^BufferLine") ~= nil
-    vim.api.nvim_set_hl(0, "Sidekick" .. from, { link = to, default = not bufferline })
+    vim.api.nvim_set_hl(0, "Sidekick" .. from, { link = to, default = true })
   end
 
   -- Keep semantic tab decorations on the same surface as their tab. The

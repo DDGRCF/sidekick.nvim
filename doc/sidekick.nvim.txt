@@ -413,12 +413,13 @@ Default settings ~
           tabs = {
             enabled = true,
             max_name_length = 28,
-            show_close = true,
+            -- true shows a close button on every tab, false hides all close buttons.
+            show_close = "active", ---@type boolean|"active"
             show_status = true, -- show the agent activity icon
             show_attention = true, -- show an unread output marker
             show_cwd = false, -- include the agent working directory in the title
-            ---@type "thin"|"thick"|"slant"|"slope"|"padded_slant"|"padded_slope"|{left:string,right:string}
-            separator_style = "thin",
+            ---@type "space"|"thin"|"thick"|"slant"|"slope"|"padded_slant"|"padded_slope"|{left:string,right:string}
+            separator_style = "space",
             --- Set per-tool brand icons here. They are used throughout the CLI UI.
             --- Unconfigured tools use their name in tabs and omit the icon in pickers.
             --- Do not include surrounding whitespace; renderers add their own spacing.

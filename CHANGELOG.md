@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- Neovim 对话面板随主题调整背景和焦点边框，标签默认用留白分隔，仅当前标签显示关闭按钮。
 - 通过 SSH 子模块 `app/ios` 接入 Sidekick iOS 0.19.0（26），支持 iPhone 和 iPad，GitHub Actions 生成未签名 IPA。
 - iOS 接入登录配对、实时聊天、审批、终端、文件引用与附件预览，支持草稿、离线副本和关联会话分组。
 - iOS 支持端侧生成单会话标题与概要、模型搜索、推理强度滑杆和额度查询，输入栏按焦点展开并显示 Agent 图标与上下文用量环。
@@ -83,6 +84,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- 修复 BufferLine 加载后 Sidekick 选中标签的状态图标、标题和关闭按钮残留旧背景色的问题。
 - iOS 校验模型与强度切换回执，同步侧栏和聊天标题，隔离离线副本，并根据剪贴板变化更新复制反馈。
 - Android 手动压缩仅在收到明确结果后显示成功或失败，防止对话插入、历史回放和未受理请求造成进度错乱。
 - Android 输入栏统一插队、停止和发送的可见高度及图标尺寸，保留至少 48 dp 的点击区，按压反馈贴合按钮轮廓。
