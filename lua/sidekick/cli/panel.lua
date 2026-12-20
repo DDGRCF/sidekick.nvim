@@ -412,6 +412,7 @@ local function escape(value)
 end
 
 local separator_styles = {
+  space = { "", " " },
   thin = { "▏", "▕" },
   thick = { "▌", "▐" },
   slant = { "", "" },
@@ -578,6 +579,11 @@ local function pin_icon_text()
   return icon_text("pin", "󰐃")
 end
 
+local function show_close(p, t)
+  local mode = Config.cli.win.tabs.show_close
+  return mode == true or (mode == "active" and p.active == t.id)
+end
+
 local function close_icon_text()
   return icon_text("close", "")
 end
@@ -675,7 +681,7 @@ local function tab_width(p, t, left_separator, right_separator, title_value, com
     text = text .. " " .. pin_icon_text()
   end
   text = text .. " "
-  if Config.cli.win.tabs.show_close then
+  if show_close(p, t) then
     text = text .. close_icon_text() .. " "
   end
   return vim.api.nvim_strwidth(left_separator .. text .. right_separator)
@@ -802,7 +808,15 @@ local function visible_range(items, active, available, width_field, min_width_fi
 
   for _, candidate in ipairs(candidates) do
     visible[candidate.index] = true
-    if visible_width(items, visible, min_width_field) > available then
+    local required = visible_width(items, visible, min_width_field)
+    -- A quiet tab should not reduce the active and working titles to ellipses.
+    if not candidate.priority then
+      for index in pairs(visible) do
+        local item = items[index]
+        required = required + math.min(5, math.max(0, item[width_field] - item[min_width_field]))
+      end
+    end
+    if required > available then
       visible[candidate.index] = nil
     end
   end
@@ -894,7 +908,7 @@ local function render_tab(p, t, left_separator, right_separator, title_value, co
   end
   parts[#parts + 1] = " "
   parts[#parts + 1] = "%T"
-  if Config.cli.win.tabs.show_close then
+  if show_close(p, t) then
     parts[#parts + 1] = click("close", p, t.id)
     parts[#parts + 1] = ("%%#%s#%s %%T"):format(close_hl, escape(close_icon_text()))
   end
@@ -1013,7 +1027,7 @@ function M.render_impl(p)
     end
   end
   parts[#parts + 1] = render_truncation(hidden, p)
-  parts[#parts + 1] = "%="
+  parts[#parts + 1] = "%#SidekickCliTabSeparator#%="
   if active_term and active_term.normal_mode then
     parts[#parts + 1] = "%#SidekickCliStatusWaiting#[NORMAL]%* "
   end

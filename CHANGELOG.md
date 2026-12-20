@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- Neovim 对话面板随主题调整背景和焦点边框，标签默认用留白分隔，仅当前标签显示关闭按钮。
 - 在 Linux Kitty 中通过 lazy.nvim 安装或更新 Sidekick 时自动配置 9 个内置 Agent 图标，无需额外下载或执行命令。
 - Neovim 面板突出当前 Agent，省略重复工具名，并为恢复状态预留标签宽度。
 - Bridge 切换历史分页后释放会话正文，空闲时回收可重建的历史缓存。慢连接合并同一轮次的连续草稿，尾段按剩余等待时间调度。
@@ -51,6 +52,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- 修复 BufferLine 加载后 Sidekick 选中标签的状态图标、标题和关闭按钮残留旧背景色的问题。
 - Neovim 关闭 Agent 选择器后仅刷新当前 OpenCode 的 tmux 客户端，避免背景色断层。交接引用文件保留实际换行，避免多行输出被识别成二进制。
 - Android 0.3.26 统一聊天文件链接、附件和下载记录的打开方式，增加 Markdown 摘要排版、JSON 和表格预览。
 - Android 0.3.25 等待模型和档位确认，切换后按需补查上下文，用量未知时显示短横线。

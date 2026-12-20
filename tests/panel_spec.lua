@@ -439,6 +439,29 @@ describe("cli agent panel", function()
     assert.are.equal(selected.ctermbg, active_title.ctermbg)
   end)
 
+  it("refreshes existing decorations when the selected tab gets a transparent default highlight", function()
+    local selected = "SidekickCliTabSelected"
+    local saved = vim.api.nvim_get_hl(0, { name = selected })
+    local ok, err = pcall(function()
+      vim.api.nvim_set_hl(0, selected, { bg = 0x82AAFF })
+      Config.set_hl()
+      vim.api.nvim_set_hl(0, "SidekickTestSelected", { default = true, fg = 0xC8D3F5, italic = true })
+      vim.api.nvim_set_hl(0, selected, { link = "SidekickTestSelected" })
+      Config.set_hl()
+      for _, suffix in ipairs({ "StatusIdle", "Title", "Close" }) do
+        local attrs = vim.api.nvim_get_hl(0, { name = selected .. suffix, link = false })
+        assert.is_nil(attrs.bg)
+        assert.are.equal(0xC8D3F5, attrs.fg)
+        assert.is_true(attrs.italic)
+      end
+    end)
+    vim.api.nvim_set_hl(0, selected, {})
+    vim.api.nvim_set_hl(0, selected, saved)
+    vim.api.nvim_set_hl(0, "SidekickTestSelected", {})
+    Config.set_hl()
+    assert.is_true(ok, err)
+  end)
+
   it("rebuilds tab decorations after a colorscheme change", function()
     local previous = vim.g.colors_name
     local ok, err = pcall(function()
@@ -586,6 +609,52 @@ describe("cli agent panel", function()
     assert.is_nil(line:find(vim.trim(Config.ui.icons.installed), 1, true))
 
     Config.cli.win.tabs.icons = old
+  end)
+
+  it("spaces tabs and moves the only close button with the selection", function()
+    local first = fake("one", "codex")
+    local second = fake("two", "claude")
+    Panel.show(first)
+    Panel.show(second)
+    local panel = Panel.panels[vim.api.nvim_get_current_tabpage()]
+    for _, t in ipairs({ second, first }) do
+      Panel.show(t)
+      local line = Panel.render(panel)
+      assert.is_nil(line:find("▕", 1, true))
+      assert.are.equal(1, select(2, line:gsub("SidekickCliTabSelectedClose", "")))
+      assert.is_nil(line:find("SidekickCliTabClose", 1, true))
+      assert.matches("SidekickCliTabSelectedTool%w+#.-" .. t.tool.name, line)
+    end
+    local saved = Config.cli.win.tabs.show_close
+    Config.cli.win.tabs.show_close = true
+    local all = Panel.render(panel)
+    Config.cli.win.tabs.show_close = false
+    local none = Panel.render(panel)
+    Config.cli.win.tabs.show_close = saved
+    assert.matches("SidekickCliTabClose", all)
+    assert.is_nil(none:find("Close", 1, true))
+  end)
+
+  it("changes border highlights with focus in splits and floats", function()
+    local other = vim.api.nvim_get_current_win()
+    local t = fake("focus", "claude")
+    t.opts = vim.deepcopy(Config.cli.win)
+    t.window = Terminal.window
+    t.wo = Terminal.wo
+    Panel.show(t)
+    for _, layout in ipairs({ "right", "float" }) do
+      Panel.move(layout)
+      local win = Panel.win(t)
+      vim.api.nvim_set_current_win(win)
+      t:wo()
+      local border = layout == "float" and "FloatBorder" or "WinSeparator"
+      assert.matches(border .. ":SidekickFloatBorderActive", vim.wo[win].winhighlight)
+      assert.is_false(vim.wo[win].number)
+      assert.is_false(vim.wo[win].relativenumber)
+      vim.api.nvim_set_current_win(other)
+      t:wo()
+      assert.is_nil(vim.wo[win].winhighlight:find("SidekickFloatBorderActive", 1, true))
+    end
   end)
 
   it("uses configurable pin and close icons", function()
