@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Features
+- 通过 SSH 子模块 `app/ios` 接入 Sidekick iOS 0.19.0（26），支持 iPhone 和 iPad，GitHub Actions 生成未签名 IPA。
+- iOS 接入登录配对、实时聊天、审批、终端、文件引用与附件预览，支持草稿、离线副本和关联会话分组。
+- iOS 支持端侧生成单会话标题与概要、模型搜索、推理强度滑杆和额度查询，输入栏按焦点展开并显示 Agent 图标与上下文用量环。
 - Android 首页显示 GitHub 新版本，设置支持手动检查更新，已安装推理引擎时随主程序一起校验和安装。
 - 新增 `./scripts/pack` 一键测试、签名并发布 Android 至 GitHub，支持本地构建、预演和 RC 转正式版。
 - Android 历史列表将关联数量移到首行并对齐时间，空闲状态改为灰字，单行预览隐藏链接地址和本地路径，长按可查看概要。
@@ -67,6 +70,7 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- iOS 校验模型与强度切换回执，同步侧栏和聊天标题，隔离离线副本，并根据剪贴板变化更新复制反馈。
 - Android 限制长对话首屏及中继接收队列，断线取消旧队列，端侧推理取消或出错后恢复闲置卸载，并在系统退出记录中附带内存与连接采样。
 - 修复 Agy 等 ACP 会话在列表已空闲、进入聊天却又显示执行中的问题，空闲时不再回放上一轮的活跃草稿。
 - Android 对话页右上角工作区和任务胶囊的按压波纹限制在圆角轮廓内，保留原有触摸范围。
@@ -209,6 +213,7 @@
 - Brand: title-case the name to **Oh My Sidekick** everywhere it is written out (README heading and Why section, `assets/banner.svg` wordmark), and shorten the Android launcher label to **OMS** in `app/android/app/src/main/res/values/strings.xml` so it stops truncating under the icon; module names, `:Sidekick` commands, `require("sidekick")` and every config key are unchanged, so no user config breaks
 
 ### Docs
+- 补充 iOS 架构、目录规范、设计语言、Android 功能对齐、免费自签与真机验收说明。
 - README 首页加入 Android 与 Neovim 双向协作动图和 75 秒演示视频，展示多 Agent 切换、上下文交接及工作区恢复。
 - Regenerate `doc/sidekick.nvim.txt`: it was last built on 2026-08-09 and had drifted 35 README revisions behind, missing 23 of the 38 `:Sidekick` commands (all of `nes accept/reject/next/prev/preview/review` and 17 `cli` subcommands including `attach`/`detach`/`kill`/`sessions`/`fork`/`reference`/`workspace`/`zoom`) plus the `cli.workspace`, `cli.agent_picker` and `cli.status.native_hooks` config blocks; add `scripts/vimdoc` (panvimdoc + `pandoc`) so it stays derived from `README.md`, and fix `lua/sidekick/docs.lua` emitting the code fence on the same line as `</td><td>`, which made pandoc drop 4 fenced examples into the generated vimdoc as literal HTML.
 - Point the install snippets and `sk/cli` docs link at `DDGRCF/sidekick.nvim` so they match the actual remote; `lua/sidekick/health.lua` already linked here.

@@ -6,3 +6,7 @@
 	path = app/server
 	url = https://github.com/DDGRCF/sidekick.server.git
 	branch = rust
+[submodule "app/ios"]
+	path = app/ios
+	url = git@github.com:DDGRCF/sidekick.ios.git
+	branch = main
