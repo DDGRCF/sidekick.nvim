@@ -62,7 +62,7 @@ app/android/
 │   ├── llm/                   # LiteRT-LM 端侧推理封装（模型下载 / 加载 / 3 档后端）
 │   └── ansi/                  # ANSI SGR → AnnotatedString 解析器（纯 JVM）
 └── app/
-    ├── data/                  # Repository、会话订阅、LocalAiCoordinator（智能标题 / 简报 / 摘要）
+    ├── data/                  # Repository、会话订阅、LocalAiCoordinator（智能标题 / 会话摘要）
     ├── di/                    # Hilt modules
     ├── ui/                    # Compose screens + components
     ├── util/                  # 通用工具
@@ -175,9 +175,9 @@ App → Custom Tab: GET /auth/github/start?redirect_uri=sidekick://auth/callback
 - **下载和预览**。从会话「附件」进入下载记录。聊天文件链接按工作站和完整路径复用本地副本，先检查已保存的系统文件，再检查应用缓存。两者均不可用才重新拉取。重开链接不主动查询远端版本，同路径内容更新后可在下载记录点重新下载。普通文件按类型打开，类型不明确或系统找不到处理程序时，通过系统选择器提供通用只读打开和分享。APK 保留专用安装流程。主动下载采用应用级队列，最多并发三项，进程重启后未完成的任务可手动继续。有 SHA-256 的媒体可复用校验前的分片，工作区文件重新读取。Android 10 及以上通过 MediaStore 发布到各类公共目录下的 Sidekick 文件夹，旧系统用系统文件选择器保存。公共文件独立于缓存清理。
 - **文档**。聊天中的 HTML 和 SVG 缩略图高度为 208dp，串行生成，使用像素预算缓存。点击后打开离线预览，可切换源码或直接复制。Markdown 使用原生排版。
 - **模型与思考强度的默认配置**：会话设置面板「模型与思考控制」标题右侧提供 `设为默认` / `更新默认` / `已默认` 按钮，不附加说明小字。`设为默认` 直接保存当前可见组合；`更新默认` 弹出当前/默认对比，可「更新为当前」或「取消默认」；`已默认` 点开后确认取消。默认按 tool 分开，读取/保存/取消走 `GetAgentDefault` / `SetAgentDefault` / `ClearAgentDefault`，bridge 在新会话握手后套用，恢复旧会话不套用。
-- **同机 Agent 工作移交（Handover）**：会话顶部更多菜单提供 `"移交给其他 Agent"`，弹出面板支持选择同机其他 Agent（自动新建同目录会话）或注入到同机另一运行中会话，默认仅发送来源 Agent / Session ID / 工作区元信息与用户输入的交接说明（附带最近对话/终端上下文作为默认关闭的可选项），通过 `HandoverSessionRequest` 交接并直接切换进入目标 Agent 会话；
+- **同机 Agent 工作移交（Handover）**。从会话页或工作站移交到同目录新会话或已有会话。默认发送来源 Agent、会话 ID、工作区和填写的指令。用户可以插入简介，也可以开启近期上下文。移交请求最长等待 120 秒。目标页面按工作站和目标 SID 一次性领取回执，点「查看」可核对 `handed_over_prompt` 原文。缺少来源或请求的上下文时明确提示，回执不写入聊天记录，不重发。
 - **旁白追问独立浮层（`BtwBottomSheet` + `BtwQuery` RPC）**：`/btw` 不再寄生在主聊天流中。可通过主输入框输入 `/btw [问题]`（最高优先级拦截，先于待处理审批/提问卡片执行且兼容带引用正文）、`/` 补全选择 `btw`、长按任意回复/消息点 `"旁白追问 (/btw)"`、审批/提问卡片右上角 `"旁白"` 快捷按钮以及顶栏更多菜单随时拉起可展开的 `BtwBottomSheet`；支持附带引用上下文、多轮旁白追问、取消、失败重试与一键复制，且无论会话是否运行、是否挂着审批或提问卡、或是 PTY/历史会话均可正常作答；
-- **上下文压缩系统分隔条与专项命令处理**：`/compact [focus]`、高占用提醒条与设置页「压缩」统一走 `CompactSessionRequest`；时间线对 `UiPart.SystemEvent` 渲染居中的 `SystemEventDividerRow`（`compact_started` 转圈 → 原地更新为 `compact_completed` token 对比或 `compact_failed` 错误提示），压缩进行中自动抑制伪造的 `"思考中…"` 流式草稿；`/context` 命令则直接打开会话设置与用量面板，不再当普通文本发给模型；
+- **上下文压缩系统分隔条与专项命令处理**：`/compact [focus]`、高占用提醒条与设置页「压缩」统一走 `CompactSessionRequest`；时间线对 `UiPart.SystemEvent` 渲染居中的 `SystemEventDividerRow`（`compact_started` 转圈 → 原地更新为 `compact_completed` token 对比或 `compact_failed` 错误提示），后续对话不代表压缩成功，离线历史缺少结果时显示「压缩结果未确认」。同一条压缩消息的旧进度不能覆盖终态，未受理的请求解除等待并提示原因。压缩进行中自动抑制伪造的 `"思考中…"` 流式草稿；`/context` 命令则直接打开会话设置与用量面板，不再当普通文本发给模型；
 - 底部 sticky "回到底部" 悬浮按钮，未上翻或主动发送时自动滚底；遇到 `reset` 时先从 `after_seq=0` 获取最新页，成功后再在 Room 事务中替换旧记录。增量历史按游标补齐，收到迟到响应时检查最新消息的编号和内容。普通增量页只在发生冲突时补缺，重置页冲突时保留本地记录并重新同步。
 
 **Terminal 视图（已移除，保留 PTY 直通兜底）**：独立全屏 Terminal tab 已删除，统一为 Chat 单视图。
@@ -186,7 +186,8 @@ App → Custom Tab: GET /auth/github/start?redirect_uri=sidekick://auth/callback
   以及 `structured_history=false` 会话的兜底上下文；不再提供全屏终端渲染、字号缩放与复制屏幕条。
 
 **会话/历史列表**：
-- `HistoryEntry` 卡片：tool 徽标 + title/preview + 相对时间 + `live` 绿点。
+- 会话管理和历史记录共用双行布局，左侧 Agent 图标与右侧状态图标垂直居中。标题使用 14sp 半粗体，第二行使用 12sp 常规体，行间距 2dp。历史记录的更新时间和关联数量分别对齐标题和预览。
+- 历史记录第二行显示来源和消息预览。缺少有效预览和来源时显示工作目录名，目录也为空时显示「暂无消息预览」。
 - 点 history entry → 若 `resumable` → `StartSessionRequest{tool,cwd,resume_conversation_id}`；
   成功后跳 `session/{sid}`。
 
@@ -259,7 +260,9 @@ data class HistoryEntity(bridgeId: String, convId: String, tool: String, cwd: St
 
 - **后台离线推送（已落地）**：除前台服务内的本地通知（`service/AgentEventNotifier.kt`：`回合完成` / `回合完成（静默）` / `审批与提问` / 实时工作状态四渠道，含内联 `RemoteInput` 快捷回复与快捷审批）外，现已支持零三方依赖的 **UnifiedPush 原生分发器协议**（ntfy / Sunup / NextPush）与 **ntfy HTTPS 主题 URL 直连**（见 `service/UnifiedPushManager.kt`、`service/UnifiedPushReceiver.kt`、`service/NtfySubscriber.kt`、`ui/OfflinePushSettings.kt`）。直连模式下应用自己订阅主题（`GET <topic>/json`，持久化 `since=` 游标，进程被杀后靠 ntfy 12 小时缓存补发；relay 隧道在线时暂停订阅以避免重复），**不要在 ntfy 客户端里重复订阅同一主题**，否则会收到两条。手机有活跃 WSS 时跳过远程推送以避免重复提醒；手机锁屏或后台被杀时，Relay 仅通过推送通道发送脱敏事件头（`kind`/`bridge_id`/`bridge_name`/`sid`/`tool`），聊天正文仍保持端到端加密。
 - **模块化代码组织**：`vm/` 拆分为 `SessionUiModels.kt` / `AuthViewModel.kt` / `HomeViewModel.kt` / `BridgeViewModel.kt` / `SessionViewModel.kt` / `PairAndSettingsViewModels.kt`；`ui/` 拆分为 `SessionScreen.kt` / `SessionHeader.kt` / `ChatTimeline.kt` / `SessionMediaDialogs.kt` / `MarkdownRenderer.kt` / `ChatComposer.kt` / `OfflinePushSettings.kt`。
-- **端侧 LLM（已落地）**：`:core:llm` + `LocalAiCoordinator` 接入 LiteRT-LM 0.20.0，支持 `MiniCPM5-2B` / `LFM3-1.7B` 两个模型、HuggingFace / HF-Mirror 直下 `.litertlm`、`AUTO` / `GPU` / `CPU` 三档后端（`GPU` 失败不静默回退）、空闲自动卸载与低电量暂停；上层产出中文智能标题、流式会话摘要（L0/L1/L2 压缩）与工作站简报（Map-Reduce + 只读 `@Tool` 钻取）。Room 侧对应 `session_ai_meta` v4 与 `__workstation_briefing__` 缓存。
+- **端侧 LLM（已落地）**：`:core:llm` + `LocalAiCoordinator` 接入 LiteRT-LM 0.20.0，支持 `MiniCPM5-2B` / `LFM3-1.7B` 两个模型、HuggingFace / HF-Mirror 直下 `.litertlm`、`AUTO` / `GPU` / `CPU` 三档后端（`GPU` 失败不静默回退）、空闲自动卸载与低电量暂停；同一次推理生成智能标题和单会话概要。标题取自「主题」，内容偏离时从最近有效请求提取并同步修正主题。两者按相同消息序号一起写入 Room 的 session_ai_meta，旧结果不能覆盖新进展。自动更新在回复结束且消息稳定 1.5 秒后触发，有匹配缓存时合并新增进展。聊天页、历史列表和手动刷新复用同一会话的生成任务，打开匹配的缓存无需加载模型。
+- **历史恢复** 由 SessionRepository 持有。离开聊天页会取消页面等待，应用进程内的恢复与一次延迟重试继续执行。相同工作站、工具、对话和目录复用任务，恢复成功后通过 Room 更新会话列表。
+- **粘贴提醒** 仅在聊天页处于前台且窗口有焦点时检查 90 秒内的剪贴板元数据，过滤系统标记的敏感内容。可在设置单独开启截图提醒，通过媒体库查询最近的截图名称与相册。轻触提示后才读取文字或添加图片，输入、忽略或超时即收起。
 - agy 结构化历史已在 Go bridge 落地（`conversation_summaries.db` + `brain/<uuid>/.system_generated/logs/transcript.jsonl`），App 侧已切换为统一 Chat 单视图（Terminal tab 已删除）。
 - **后续（Tier B 超大媒体扩展）**：>48 MiB 超大视频加密 Blob 中继断点续传（`BlobPointer`）、移动端直接录制 Opus 语音条与 Media3 高级自定义控制。
 - 多 bridge 并存时的快速切换 UI；session 搜索（Room FTS）。

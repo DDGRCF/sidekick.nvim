@@ -1,13 +1,15 @@
 AgentMaintenanceTest
-BriefingDocumentTest
 ChatOrderTest
 ChatTurnTranslatorTest
 HistoryResumerTest
 InlineAnswerTest
 MessageWriterTest
 OptimisticPromptMatcherTest
+PasteSuggestionTest
+ResumeRetryTest
 RuntimeRequestsTest
 StreamingReconnectTest
+SummaryRunsTest
 ToolDisclosureTest
 TransferLayoutTest
 TransferProgressTest

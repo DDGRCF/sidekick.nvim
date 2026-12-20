@@ -224,7 +224,7 @@ sidekick.nvim/                       主仓库（nvim 插件 + 文档）
 | **P3** ✅ | relay 账号系统（Gin） | 登录/TOTP/token 旋转与重放吊销/设备表/GitHub OAuth/RFC 8628 device flow/admin 全链路 + 单测 |
 | **P4** ✅ | relay WSS 路由 + 配对 + Noise E2E + 重连 | `internal/noise`（XXpsk3/KK + L2 9B 分片）、`relayhub`、`relayclient`、`bridge serve`、in-process `e2etest`、`deploy/` |
 | **P5** ✅ | Android App（登录/配对/会话/统一 Chat 单视图/输入） | `core:{protocol,noise,ansi,store,relay,llm}` + `:app` 源码/单测/Compose UI test + `assembleDebug` APK |
-| **P6** 🚧 | 推送、nvim 联动、媒体完善 | 已完成：回合完成 / 审批提问通知与内联回复、端侧 LLM（智能标题 / 会话摘要 / 工作站简报）、媒体 Tier A 双向传输、工作区文件浏览与查看；待完成：远程推送（FCM / ntfy）、Tier B 加密 Blob。细节见子文档「后续」章节 |
+| **P6** 🚧 | 推送、nvim 联动、媒体完善 | 已完成：回合完成 / 审批提问通知与内联回复、端侧 LLM（智能标题 / 会话摘要）、媒体 Tier A 双向传输、工作区文件浏览与查看；待完成：远程推送（FCM / ntfy）、Tier B 加密 Blob。细节见子文档「后续」章节 |
 
 依赖关系：P1/P2 可并行（都纯本地）；P3/P4 顺序；P5 依赖 P4（需真实 E2E 通道联调，
 但 UI/协议层可用 fake relay 先行开发）；P6 任意顺序。
