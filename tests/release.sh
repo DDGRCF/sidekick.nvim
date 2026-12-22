@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# No git remote or live GitHub access. Publish only after all four asset digests match.
+# No git remote or live GitHub access. Publish only after all six asset digests match.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 stage=$(mktemp -d /tmp/sidekick-release-test.XXXXXXXX)
@@ -24,7 +24,7 @@ print(json.dumps({"assets":assets}))
 PY
     fi ;;
   create) [[ "$*" == *"--verify-tag"* && "$*" == *"--draft"* ]]; echo true > draft ;;
-  upload) [[ $(cat draft) == true && "$*" == *"sidekick-engine.apk.sha256"* ]] ;;
+  upload) [[ $(cat draft) == true && "$*" == *"sidekick-engine.apk.sha256"* && "$*" == *"sidekick-video.apk.sha256"* ]] ;;
   edit) [[ "$*" == *"--draft=false"* ]]; echo false > draft ;;
   *) exit 2 ;;
 esac
@@ -32,7 +32,7 @@ SH
 chmod +x "$stage/gh"
 (
   cd "$stage"
-  for file in sidekick-v1.2.3-arm64-v8a-release.apk sidekick-engine.apk; do
+  for file in sidekick-v1.2.3-arm64-v8a-release.apk sidekick-engine.apk sidekick-video.apk; do
     echo "$file" > "$file"
     sha256sum "$file" > "$file.sha256"
   done

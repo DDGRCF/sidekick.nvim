@@ -2,7 +2,30 @@
 
 ## [Unreleased]
 
+### Bug Fixes
+- Android 投屏在聊天或远程键盘弹起时保持视频尺寸，远程快捷栏浮在键盘上方。
+- Linux 投屏协商时拦截过期媒体帧，连接后保持 720p 和 30 帧上限，按接收反馈逐步提升初始码率。
+- Android 标题校验未通过时仍保存有效概要，避免重复提示重试；通知头像与会话共用 Pi 等 Agent 图标。
+
 ### Features
+- Android 通知以会话标题和当前操作为主，多任务展开按优先级显示四条，关闭预览时隐藏任务详情。
+- Pi 接入当前供应商的 OAuth 额度，OMP 一次查询按供应商索引，模型切换清空旧额度并拒绝迟到结果。
+- 投屏 v4 支持一次连接后本地切换键鼠、原生输入法和快捷键，状态只改变图标颜色并保留触感反馈。
+- 投屏按手机画面大小、解码压力和温度动态限流，点击投屏直接请求并尝试恢复屏幕与鼠标组合授权。
+- 投屏可按需开启触控板控制，分屏拖到画面原始比例附近时自动吸附。
+- 投屏 v2 支持多屏切换、按设备记住系统授权的来源、横竖屏适配和可用时在显存内缩放转色。
+- Android 会话标题保留完整产品名，按最新明确请求校验主题，跟进操作沿用原主题，概要输出额度随上下文和记录长度调整。
+- Android 会话左滑停止区域铺满行高，屏幕预览使用自动隐藏的深色控制栏，连接前只显示关闭操作。
+- Android 旁白追问改用 Agent 图标和单行快捷提问，统一输入焦点、思考进度及回答配色。
+- Android 会话长按菜单移除重复的进入和概要操作，保留列表直达入口及历史记录的概要菜单。
+- Android 屏幕预览控件适配墨玉明暗主题，分屏手柄拖动时高亮，连接失败使用主题错误色。
+- Android 屏幕预览默认上下分屏，支持拖动分界线、悬浮小窗和全屏，切换布局保留视频连接和聊天草稿。
+- Android 屏幕预览改用 Kotlin 原生播放器，正式版首次使用可下载或导入独立视频引擎，应用更新只同步已安装的引擎。
+- Linux 屏幕预览按画面变化和网络状况动态切换 720p、540p 和 360p，停止滚动后恢复文字清晰度。
+- Linux 屏幕预览减少等待连接时的编码工作和高分辨率画面排队占用。
+- Linux 预览减少静态桌面的缩放和转色开销，持续变化时释放判重参考帧。
+- Linux 屏幕预览支持 NVIDIA 硬件编码和按网络反馈动态调整画质，静止画面减少重复发送。
+- Android 聊天顶部托盘改用屏幕预览入口，通过 Rust Bridge 按需只读查看 Linux 桌面或窗口。
 - Neovim 对话面板随主题调整背景和焦点边框，标签默认用留白分隔，仅当前标签显示关闭按钮。
 - 通过 SSH 子模块 `app/ios` 接入 Sidekick iOS 0.19.0（26），支持 iPhone 和 iPad，GitHub Actions 生成未签名 IPA。
 - iOS 接入登录配对、实时聊天、审批、终端、文件引用与附件预览，支持草稿、离线副本和关联会话分组。
@@ -84,10 +107,17 @@
 - Remote sync (Default thinking effort): add `default_thinking_level` / `tool_thinking_levels` to `config.toml`, applied once when a fresh native session starts. Leaving them empty is the intended setup — the handshake's own report wins, so each agent keeps honouring its own config file (`~/.pi/agent/settings.json`, `~/.codex/config.toml`, `~/.claude/settings.json`, ACP `thought_level`) and the phone never becomes a second source of truth. The agent's config file is read back through `viper` only when the wire reports no level while still advertising levels; resumed conversations are never rewritten.
 
 ### Bug Fixes
+- Android 正式包保留 WebRTC 初始化所需的 JniZero 入口，发布前检查压缩后的 APK，防止打开屏幕预览时原生崩溃。
 - 全部内置与自定义 Agent 共用对话判定，保留 tmux 和 Zellij 的会话信息，避免 Devin 恢复时串到同目录的较新对话。
 - Neovim 自动恢复仅加载当前目录上次退出时仍打开的有效对话，保留面板显隐，跳过空白会话和旧历史，避免重复弹出验证失败通知。
 - 修复 BufferLine 加载后 Sidekick 选中标签的状态图标、标题和关闭按钮残留旧背景色的问题。
+- Android 合并 Pi 和 OMP 同轮重复的提问与回答，缺少有效提交入口的历史问题改为可展开的只读记录。
+- Android 聊天错误提示改为左侧图标，标题与详情左对齐，长错误说明自动换行。
+- Pi/OMP 单轮中止、模型报错或无编号请求失败时保留会话和已收到的文本，允许继续发送。
+- Android 自动概要在内存不足时跳过，后台生成结束后卸载模型，退出报告标明最近采样时间。
+- Android 首次在空输入框聚焦时提示可选的截图授权，扩大截图名称识别范围，未聚焦时提醒超时后仍可在输入时查看。
 - iOS 校验模型与强度切换回执，同步侧栏和聊天标题，隔离离线副本，并根据剪贴板变化更新复制反馈。
+- Bridge 避免将 Codex 手动压缩同时显示为系统进度和普通工具，保留自动压缩进度。
 - Android 手动压缩仅在收到明确结果后显示成功或失败，防止对话插入、历史回放和未受理请求造成进度错乱。
 - Android 输入栏统一插队、停止和发送的可见高度及图标尺寸，保留至少 48 dp 的点击区，按压反馈贴合按钮轮廓。
 - Android 智能标题忽略确认语和日志，按有效请求更新。长会话摘要限制历史读取量，优先保留最新请求和结果，查看缓存无需解码完整对话。

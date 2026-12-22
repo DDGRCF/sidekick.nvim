@@ -93,17 +93,17 @@ Rust 通过 app/server/Makefile 串行执行 make verify、make lab-build、make
 `./scripts/pack` 默认运行全量测试并直接发布到 GitHub，递增补丁版本或将当前 RC 转为同号正式版。使用 `--dry-run` 只预览，使用 `--local` 按当前版本构建签名包，不推送、不安装。底层 `./scripts/release android` 仍默认预演。可传入更高的 X.Y.Z，或传入 --previous-apk 配合上一版正式 APK 检查签名和版本。--offline 只限制 Gradle 的依赖解析。授权发布后脚本自动完成以下步骤。
 
 1. 递增 versionCode 和 versionName。运行测试、发布检查、R8 与正式签名构建。构建失败且版本文件没有被另外编辑时恢复原版本。
-2. 检查主 APK 没有打进推理引擎、引擎没有额外 dex，两个包的名称、版本号和签名一致，主包记录的摘要与配套引擎一致。文件位于 /tmp/sidekick-deploy/vX.Y.Z/，两个 APK 各有一份 SHA-256 文件。
+2. 检查主 APK 不含推理或视频原生库，两个引擎分包没有额外 dex，三个包的应用 ID、版本号和签名一致，主包记录的摘要与各自分包一致。文件位于 /tmp/sidekick-deploy/vX.Y.Z/，三个 APK 各有一份 SHA-256 文件。
 3. 提交版本号并打标签，将 Android 的 rust 分支和标签原子推送到 DDGRCF/sidekick.android。不会推送主仓库或 Bridge，也不会替换工作站服务。
-4. 创建 GitHub 草稿并上传四份资产，核对远端长度和摘要后才公开并设为最新版。已有正式版本不覆盖。若标签已推送且上传失败，保留原工作区和暂存文件，按下列方式重试同一个草稿，避免重复增加版本号。
+4. 创建 GitHub 草稿并上传六份资产，核对远端长度和摘要后才公开并设为最新版。已有正式版本不覆盖。若标签已推送且上传失败，保留原工作区和暂存文件，按下列方式重试同一个草稿，避免重复增加版本号。
 
 ```bash
 tag=v0.3.27
 scripts/lib/publish-android "$tag" "/tmp/sidekick-deploy/$tag" DDGRCF/sidekick.android
 ```
 
-## 可选推理引擎
+## 可选推理和视频引擎
 
-正式版将四个 LiteRT arm64 库放在 config.litert 分包中。Gradle 从本次依赖图取出原生库，调用 Android SDK 的 aapt2、zipalign 和 apksigner 生成 sidekick-engine.apk。Debug 和实验包保留内置引擎。
+正式版将四个 LiteRT arm64 库放在 config.litert 分包中。Gradle 从本次依赖图取出原生库，调用 Android SDK 的 aapt2、zipalign 和 apksigner 生成 sidekick-engine.apk。相同流程将 WebRTC arm64 原生库打入 config.webrtc 分包 sidekick-video.apk。用户首次从聊天托盘进入屏幕预览时可下载或导入视频分包。两个引擎独立安装，应用内更新只同步已安装的分包。Debug 和实验包保留内置引擎。
 
 用户只安装主 APK。需要本地推理时，在「设置 → 端侧小模型」下载同版本分包或导入配套文件，允许当前应用发起安装并确认系统提示。引擎文件不可单独点击安装。主包校验文件大小和摘要后，通过 PackageInstaller 的 MODE_INHERIT_EXISTING 提交，系统校验版本和签名。从 0.3.28 起，正式包在进入前台时检查 GitHub Releases，进程内成功检查间隔为 6 小时，设置可手动检查。正式版只提示更新的正式版，RC 也接收更新的候选版。用户确认下载后，已安装引擎的设备将同时下载主包和匹配的引擎，校验后在同一个安装会话中更新。手动覆盖主包后如果引擎缺失，需要重新安装对应版本。模型权重独立存放。项目发布流程测试可运行 bash tests/update.sh 和 bash tests/release.sh。

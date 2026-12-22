@@ -8,11 +8,13 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$stage"
 main="sidekick-$tag-arm64-v8a-release.apk"
 engine=sidekick-engine.apk
-files=("$main" "$main.sha256" "$engine" "$engine.sha256")
-sha256sum -c "$main.sha256" "$engine.sha256"
+video=sidekick-video.apk
+files=("$main" "$main.sha256" "$engine" "$engine.sha256" "$video" "$video.sha256")
+sha256sum -c "$main.sha256" "$engine.sha256" "$video.sha256"
 {
   echo "手机只需安装 [主安装包](https://github.com/$repo/releases/download/$tag/$main)。"
   echo
+  echo '屏幕预览首次使用时可下载或导入 sidekick-video.apk，不能单独安装。'
   echo '可选的 sidekick-engine.apk 由 App 的「设置 → 端侧小模型」下载安装或导入，请勿单独点击安装。从 0.3.28 起，请通过应用内更新来保留已安装的引擎。手动覆盖主包后如引擎缺失，请在设置中重新下载。'
   echo
   echo 'Codex Fork、子任务状态及限时回答需要配套的新版 Bridge。'

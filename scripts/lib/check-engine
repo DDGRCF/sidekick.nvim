@@ -4,6 +4,11 @@ set -euo pipefail
 base=$1
 engine=$2
 tools=$3
+case "$(basename "$engine")" in
+  sidekick-engine.apk) name=config.litert ;;
+  sidekick-video.apk) name=config.webrtc ;;
+  *) exit 1 ;;
+esac
 signature() {
   "$tools/apksigner" verify --print-certs "$1" | sed -n 's/^.*certificate SHA-256 digest: //p'
 }
@@ -13,17 +18,30 @@ cert=$(signature "$base")
 info=$("$tools/aapt2" dump badging "$base")
 code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$info")
 split=$("$tools/aapt2" dump badging "$engine")
-[[ -n "$code" && "$split" == "package: name='dev.ddgrcf.sidekick' versionCode='$code' "*"split='config.litert'"* ]] || { echo 'Engine split identity mismatch' >&2; exit 1; }
-python3 - "$base" "$engine" <<'PY'
+[[ -n "$code" && "$split" == "package: name='dev.ddgrcf.sidekick' versionCode='$code' "*"split='$name'"* ]] || { echo 'Engine split identity mismatch' >&2; exit 1; }
+python3 - "$base" "$engine" "$name" <<'PY'
 import hashlib, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as base, zipfile.ZipFile(sys.argv[2]) as engine:
     expect = {"lib/arm64-v8a/" + lib for lib in
               ("liblitertlm_jni.so","libLiteRt.so","liblitert_jni.so","libLiteRtClGlAccelerator.so")}
+    digest = "engine.sha256"
+    if sys.argv[3] == "config.webrtc":
+        digest = "video.sha256"
+        expect = {"lib/arm64-v8a/libjingle_peerconnection_so.so"}
     if {i for i in engine.namelist() if i.startswith("lib/")} != expect or any(i.endswith(".dex") for i in engine.namelist()):
         raise SystemExit("Unexpected engine contents")
     if expect.intersection(base.namelist()):
         raise SystemExit("Native engine still present in base")
-    if base.read("assets/engine.sha256").decode().strip() != hashlib.sha256(open(sys.argv[2],"rb").read()).hexdigest():
+    if base.read("assets/" + digest).decode().strip() != hashlib.sha256(open(sys.argv[2],"rb").read()).hexdigest():
         raise SystemExit("Engine digest mismatch")
 print("Verified base and signed engine split")
 PY
+if [[ "$name" == config.webrtc ]]; then
+  # JNI looks up this private method by name. Inspect the final R8 output.
+  "$tools/dexdump" "$base" | awk -F"'" '
+    /Class descriptor/ { jni = ($2 == "Lorg/jni_zero/JniZero;"); init = 0 }
+    jni && /name +:/ { init = ($2 == "init") }
+    jni && init && /type +:/ && $2 == "()[Ljava/lang/Object;" { found = 1 }
+    END { if (!found) exit 1 }
+  ' || { echo "Missing WebRTC JNI entry point org.jni_zero.JniZero.init()" >&2; exit 1; }
+fi

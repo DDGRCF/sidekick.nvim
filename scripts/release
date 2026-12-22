@@ -163,7 +163,7 @@ echo "    versionCode : $CUR_CODE -> $NEXT_CODE"
 echo "    versionName : $CUR_NAME -> $NEXT_NAME"
 echo "    tag         : $TAG"
 echo "    build       : ./scripts/update android --release --no-install $SKIP_TESTS"
-echo "    stage       : $STAGE_DIR/$TAG/ (main APK, sidekick-engine.apk and both SHA-256 files)"
+echo "    stage       : $STAGE_DIR/$TAG/ (main APK, inference/video splits and SHA-256 files)"
 if (( PUBLISH )); then
   echo "    publish     : commit bump, tag, gh release create $TAG ($ANDROID_REPO)"
 else
@@ -215,9 +215,10 @@ APK="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
 mkdir -p "$STAGE_DIR"
 ARTIFACT="$STAGE_DIR/sidekick-$TAG-arm64-v8a-release.apk"
 cp "$APK" "$ARTIFACT"
-ENGINE="$STAGE_DIR/sidekick-engine.apk"
-cp "$ANDROID_DIR/app/build/outputs/engine/sidekick-engine.apk" "$ENGINE"
-( cd "$STAGE_DIR" && sha256sum sidekick-engine.apk > sidekick-engine.apk.sha256 )
+for split in sidekick-engine.apk sidekick-video.apk; do
+  cp "$ANDROID_DIR/app/build/outputs/engine/$split" "$STAGE_DIR/$split"
+  ( cd "$STAGE_DIR" && sha256sum "$split" > "$split.sha256" )
+done
 ( cd "$STAGE_DIR" && sha256sum "$(basename "$ARTIFACT")" > "$(basename "$ARTIFACT").sha256" )
 echo "==> staged $ARTIFACT"
 
