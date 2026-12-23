@@ -272,6 +272,7 @@
 - Brand: title-case the name to **Oh My Sidekick** everywhere it is written out (README heading and Why section, `assets/banner.svg` wordmark), and shorten the Android launcher label to **OMS** in `app/android/app/src/main/res/values/strings.xml` so it stops truncating under the icon; module names, `:Sidekick` commands, `require("sidekick")` and every config key are unchanged, so no user config breaks
 
 ### Docs
+- 移除迁往 Docklet 的旧版 Bridge Skills 副本，更新安装命令。
 - 插件仓库移除应用和服务端子模块，相关文档与构建发布工具由 Docklet 主仓库维护。
 - 补充 iOS 架构、目录规范、设计语言、Android 功能对齐、免费自签与真机验收说明。
 - README 首页加入 Android 与 Neovim 双向协作动图和 75 秒演示视频，展示多 Agent 切换、上下文交接及工作区恢复。
