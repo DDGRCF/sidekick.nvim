@@ -19,3 +19,6 @@ tt.*
 
 # Local promo assets (trailer renders, vendored deps, generated media).
 /promo/
+
+# Existing local app checkouts and migration files belong to Docklet.
+/app/

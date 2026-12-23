@@ -118,6 +118,7 @@
 - Brand: title-case the name to **Oh My Sidekick** everywhere it is written out (README heading and Why section, `assets/banner.svg` wordmark), and shorten the Android launcher label to **OMS** in `app/android/app/src/main/res/values/strings.xml` so it stops truncating under the icon; module names, `:Sidekick` commands, `require("sidekick")` and every config key are unchanged, so no user config breaks
 
 ### Docs
+- 插件仓库移除应用和服务端子模块，相关文档与构建发布工具由 Docklet 主仓库维护。
 - 首页改为 Neovim 独立操作指南和 30 秒实录，展示标签切换、上下文交接与 tmux 工作区恢复。
 - README 首页加入 Android 与 Neovim 双向协作动图和 75 秒演示视频，展示多 Agent 切换、上下文交接及工作区恢复。
 - Regenerate `doc/sidekick.nvim.txt`: it was last built on 2026-08-09 and had drifted 35 README revisions behind, missing 23 of the 38 `:Sidekick` commands (all of `nes accept/reject/next/prev/preview/review` and 17 `cli` subcommands including `attach`/`detach`/`kill`/`sessions`/`fork`/`reference`/`workspace`/`zoom`) plus the `cli.workspace`, `cli.agent_picker` and `cli.status.native_hooks` config blocks; add `scripts/vimdoc` (panvimdoc + `pandoc`) so it stays derived from `README.md`, and fix `lua/sidekick/docs.lua` emitting the code fence on the same line as `</td><td>`, which made pandoc drop 4 fenced examples into the generated vimdoc as literal HTML.
