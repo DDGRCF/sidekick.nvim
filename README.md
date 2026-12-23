@@ -1,111 +1,39 @@
 # ⚡ Oh My Sidekick
 
-**A multi-agent workspace for Neovim and Android.** Start a task on your phone, switch between Pi and Codex in Neovim, then return to your phone to approve a command or read the test report.
+Run coding agents in Neovim. Switch between terminals, pass one agent's findings to another, and reopen your workspace with the same tabs.
 
-[![Sidekick demo showing Android and Neovim sharing a task, switching agent tabs and handing work from Pi to Codex](assets/sidekick-demo.webp)](https://raw.githubusercontent.com/DDGRCF/sidekick.nvim/b6fd74fa348b900d179ccae4d1a0b8da84fcf365/sidekick-collab.mp4)
+[![Pi and Codex in Neovim, with a handover and a restored tmux workspace](assets/sidekick-demo.webp)](https://raw.githubusercontent.com/DDGRCF/sidekick.nvim/f6eacc0ca714867fbc27f3a9bbaad2776f926a81/sidekick-neovim.mp4)
 
-**[Download the full demo](https://raw.githubusercontent.com/DDGRCF/sidekick.nvim/b6fd74fa348b900d179ccae4d1a0b8da84fcf365/sidekick-collab.mp4)** · 75 seconds · 1080p MP4 · 26.5 MiB · Chinese captions
+[Watch or download the Neovim demo](https://raw.githubusercontent.com/DDGRCF/sidekick.nvim/f6eacc0ca714867fbc27f3a9bbaad2776f926a81/sidekick-neovim.mp4) · 30 seconds · 1080p · Chinese captions
 
-The demo uses sample replies and illustrates device handoff. The Neovim recording shows agent tabs, a handover with recent output, and workspace restore with tmux.
+The recording uses a sample project and scripted replies. Pi reviews an offline cache, Codex receives the review as context for a regression test, and tmux keeps both terminals alive across an editor restart.
 
-[![Neovim 0.11+](https://img.shields.io/badge/Neovim-0.11%2B-57A143?logo=neovim&logoColor=white)](https://neovim.io)
-[![Copilot NES](https://img.shields.io/badge/Copilot-NES%20LSP-blue?logo=github&logoColor=white)](https://github.com/github/copilot-language-server-release)
-[![Multiplexers](https://img.shields.io/badge/Mux-tmux%20%7C%20zellij-orange)](https://github.com/tmux/tmux)
-![Tests](https://img.shields.io/badge/Tests-100%25%20Passing-brightgreen)
+## Working with agents
 
----
+- **Switch tabs.** Open the agent picker with `<A-s>`. In normal mode, use `H` and `L` to move between tabs. Zoom the current panel with `<A-z>`.
+- **Share context.** Press `<A-a>` in the receiving terminal, select the source agent, and add a note. Include recent output if the next agent needs it. Use `<A-f>` to fork a conversation.
+- **Return to a project.** Use `:Sidekick cli workspace save` and `:Sidekick cli workspace restore`. Configure tmux or Zellij to keep processes running after you quit Neovim.
 
-## 🚀 Why Oh My Sidekick?
+## Reviewing edits
 
-AI coding is no longer one assistant at a time — you supervise a fleet of agents, hand work between models, and expect them to keep running when you walk away. Oh My Sidekick is built around that workflow:
+With Copilot Next Edit Suggestions enabled, use `:Sidekick nes review` to inspect changes side by side. Move between hunks with `]c` and `[c`, then press `a` to accept or `r` to reject the current hunk.
 
-1. **Multi-Agent Command Center**: Run **Claude Code, OpenAI Codex, Antigravity, Pi, Grok, Copilot CLI, OpenCode, Cursor, Crush, Devin, and omp** simultaneously in tabbed Neovim terminal panes with mouse support, a unified agent picker, zoom toggle (`<a-z>`), unread badges, and auto file reloading. Fork a running conversation to another model (`<A-f>`) or reference one agent's output into another (`<A-a>`) without copying transcripts.
-2. **Your Agents, On Your Phone**: The **Android app** mirrors the same live sessions through the bridge (Noise E2E encryption — the relay only forwards ciphertext): continue a turn, approve a waiting agent, ask a `/btw` side question, compact the session, or switch to a native terminal view, with completion/approval/error notifications even when the app is in the background.
-3. **Sessions That Outlive the Editor**: Agents persist in `tmux`/`zellij` multiplexers or the native RPC runtime, background edits reload your buffers, and workspace restore brings your agent tabs back. One picker switches local, background, and App sessions.
-4. **NES at the Keyboard**: When you're back editing, Copilot **Next Edit Suggestions** suggest multi-line edits with word- & char-level diffs and per-hunk interactive review.
+![Inline suggestion with word-level changes highlighted in Neovim](assets/real-nes-preview.svg)
 
-> Oh My Sidekick is a fork of [folke/sidekick.nvim](https://github.com/folke/sidekick.nvim), which built the Copilot NES engine and the multi-agent CLI harness this project stands on. The fork adds the Android app link (bridge + relay + native RPC sessions), the unified session picker across local/background/App/history sessions, and workspace persistence & restore.
-
----
-
-## 🎬 Visual Tour & Architecture
-
-### 1. Multi-Agent CLI Workbench (Tabbed Container & Context Injection)
-Full-featured terminal harness running your favorite agent CLIs side-by-side with your buffer, featuring one-key context capture (`{selection}`, `{diagnostics}`, `{treesitter_scope}`).
-
-Key points:
-
-- `<a-s>` / `<c-g>` opens the agent picker, which switches local, background (mux), and App (bridge) sessions in one list with All / Open / Working / Done / Errors / Pinned filters and unread markers; detached agents are marked `⏸`.
-- `<A-f>` forks a conversation to another tool and `<A-a>` references a running agent's latest output — no transcript copying; `<a-z>` zooms the panel.
-- Sessions survive Neovim exits (tmux/zellij multiplexers or the native RPC runtime), background edits reload your buffers automatically, and workspace restore brings your agent tabs back.
-
-### 2. Same Sessions, On Your Phone (Android App Link)
-The same conversation is mirrored to the Android app through the bridge (Noise E2E encrypted; the relay only forwards ciphertext), so an agent keeps working on this machine while you supervise it from anywhere:
-
-- Continue turns, approve waiting requests, ask a `/btw` side question (answered without polluting the main thread), or `/compact` the session — from the phone.
-- Completion, approval, and error notifications reach you even when the app is backgrounded, including offline push.
-- Media flows both ways: screenshots, recordings, and APKs the agent produces arrive as attachments, and files you send from the phone land in the session workspace.
-
-### 3. Copilot NES at the Keyboard (from upstream)
-Automatic multi-line diff suggestions triggered as you type — inherited from upstream folke/sidekick.nvim. Accept line-by-line, hunk-by-hunk, or review in a floating side-by-side split.
-
-Key points:
-
-- Suggestions arrive automatically after a short pause in insert mode (debounced, 300ms by default), with word- and character-level inline highlights.
-- Review is per hunk: `a` accepts the hunk under the cursor, `r` rejects it, `A` accepts all, and `]c` / `[c` jump between hunks; `<Tab>` jumps to the next suggestion or applies it. Use `:Sidekick nes review` for a floating side-by-side review.
-
-A suggestion shown inline, in place — the active hunk is highlighted in your buffer with word-level diffs underlined, so you can accept or reject without leaving the editor:
-
-![NES review in a real Neovim session](assets/real-nes-preview.svg)
-
----
-
-## ✨ Features
-
-- **🤖 Multi-Agent CLI Command Center**
-  - 🗂️ **Tabbed Agent Workspace**: Multi-tab terminal container with custom winbar icons, status indicators (`idle ○`, `working ●`, `waiting ◐`, `done ✓`, `error !`), and unread markers.
-  - 🔍 **Rich Agent Picker**: Fast fuzzy picker (`<a-s>` / `<c-g>` in terminal mode) switching local, background, detached, App, and history sessions, with filter tabs (`All`, `Open`, `Working`, `Done`, `Errors`, `Pinned`) and terminal preview tails.
-  - 🔀 **Cross-Agent Fork & Reference**: Fork conversations between different AI tools (`<A-f>`) or reference another agent's session output (`<A-a>`).
-  - ⤢ **Terminal Zoom & Resize**: One-key full-height zoom toggle (`<a-z>`) and interactive size adjustment.
-  - 🧠 **Context-Aware Prompt Injection**: Pass `{selection}`, `{file}`, `{diagnostics}`, `{treesitter_scope}`, and git diffs with `<C-p>`.
-  - 🔄 **Live Buffer Auto-Reloading**: Automatically detects when background AI tools modify your files and refreshes the buffers safely.
-  - 💾 **Workspace State Persistence**: Remembers active agent tabs and restores sessions automatically or on-demand, batched by directory or project.
-  - 🔌 **Tmux, Zellij & Native RPC Sessions**: Keeps background tasks executing even across editor restarts, via multiplexers or the native RPC runtime.
-
-- **📱 Android App Link**
-  - 🔐 **E2E-Encrypted Bridge**: Noise pairing between phone and this machine; the relay only forwards ciphertext and cannot read your conversations.
-  - 💬 **Same Sessions, Anywhere**: Live sessions in a unified chat view (or a native VT100 terminal) — continue turns, approve waiting requests, ask `/btw` side questions, and `/compact` the session from your phone.
-  - 🔔 **Attention Notifications**: Completion, approval, and error alerts, with offline push when the app is backgrounded or killed.
-  - 📎 **Media Both Ways**: Screenshots, recordings, and APKs the agent produces arrive as attachment cards; files you send from the phone land in the session workspace (`.sidekick/attachments/`).
-
-- **⚡ Copilot Next Edit Suggestions (NES)** _(from upstream)_
-  - 🔍 **Real-Time Diff Suggestions**: Fetches suggestions automatically when you pause typing (debounced).
-  - 🎨 **Granular Syntax Diffs**: Treesitter-based diffing down to the character and word level.
-  - 🔀 **Interactive Side-by-Side Review**: Floating dual-pane review window (`:Sidekick nes review`) with hunk jumping (`]c`/`[c`), accept hunk (`a`), reject hunk (`r`), and accept all (`A`).
-  - 📍 **Statusline & Extmark Integration**: Native statusline component and inline virtual text indicators.
-
----
+Oh My Sidekick is a fork of [folke/sidekick.nvim](https://github.com/folke/sidekick.nvim). It extends the upstream CLI and next-edit tools with agent tabs, handovers, and workspace restore.
 
 ## 📦 Requirements
 
-- **Neovim** `>= 0.11.2`
-- For NES only: the official [copilot-language-server](https://github.com/github/copilot-language-server-release) enabled with `vim.lsp.enable` — the multi-agent CLI workbench and Android app link work without it (disable NES with `nes.enabled = false`).
-  - Bundled by [copilot.lua](https://github.com/zbirenbaum/copilot.lua), [copilot.vim](https://github.com/github/copilot.vim), or standalone via `npm` / `mason.nvim`.
-- **Optional Enhancements**:
-  - [snacks.nvim](https://github.com/folke/snacks.nvim) (Recommended for agent picker and prompt search)
-  - [nvim-treesitter-textobjects](https://github.com/nvim-treesitter/nvim-treesitter-textobjects) (for `{function}` and `{class}` context capture)
-  - Any supported AI CLI tools: `claude`, `codex`, `antigravity`, `pi`, `copilot`, `grok`, etc.
-    see the [🤖 AI CLI Integration](#-ai-cli-integration) section for details.
-  - `tmux` or `zellij` for persistent session management
-
----
+- Neovim 0.11.2 or newer.
+- For terminals, install the CLI you want to run, such as Codex, Pi, Claude Code, or OpenCode. See the AI CLI Integration section below.
+- For next-edit suggestions, enable [copilot-language-server](https://github.com/github/copilot-language-server-release) with `vim.lsp.enable("copilot")`. Set `nes.enabled = false` to use only the CLI features.
+- Optional plugins include [snacks.nvim](https://github.com/folke/snacks.nvim) for picker previews and [nvim-treesitter-textobjects](https://github.com/nvim-treesitter/nvim-treesitter-textobjects) for function and class context.
 
 ## ⚡ Quick Start
 
-1. Install via your package manager.
-2. Enable Copilot LSP (`vim.lsp.enable("copilot")`).
-3. Run `:checkhealth sidekick` to verify dependencies.
-4. Press `<leader>aa` to open your agent workbench, or type code and press `<Tab>` to apply Copilot edit suggestions.
+1. Install the plugin with the configuration below.
+2. Run `:checkhealth sidekick` to verify the tools you use.
+3. Press `<leader>aa` with the example mappings to start an agent. Use `:Sidekick cli sessions` to return to an existing one.
 
 ## 📥 Installation
 
@@ -817,7 +745,7 @@ or `workspace history` to include up to 100 recent provider records for the curr
 `--all` includes every workspace. `workspace clear` only clears saved layout entries in the current directory.
 Provider transcripts and live agents remain available.
 
-App sessions use the local Bridge control socket with owner-only permissions. Set `SIDEKICK_BRIDGE_SOCKET`
+The optional App session adapter uses the local Bridge control socket with owner-only permissions. Set `SIDEKICK_BRIDGE_SOCKET`
 to override the default path. Update both the plugin and Bridge for live RPC support.
 The shared view starts read-only and receives the latest 40 messages and streaming updates.
 On reconnect, Sidekick requests messages after the last verified message. If that message has changed, it reloads the latest 40 messages.
