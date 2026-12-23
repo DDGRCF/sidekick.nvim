@@ -27,14 +27,6 @@ sidekick bridge 是跑在用户电脑上的守护进程，把当前 agent 会话
 2. 使用 Bridge 账号可读的普通文件。工作区外可用绝对路径，包含空格时写成 %20。不要暴露凭据、私钥或无关文件。
 3. **不要乱写路径。** 你写的每个媒体路径都会变成手机上的一个附件；只在你确实想让用户看到时写。
 
-## 前提
+## 适用范围
 
-只有 bridge 托管的会话才有手机端：sidekick.nvim 的 `cli.mux.enabled` 会话（tmux/zellij），或 bridge 的 native RPC runtime 会话。
-普通终端里跑的会话写了路径也不会到达手机——不确定时先问用户「这个会话在手机上能看到吗」，不要假装已发送。
-
-自检：环境变量 `SIDEKICK_RUNTIME_MODE` 存在 → 你在 bridge 的 native runtime 里（pi），媒体通道可用。
-没有这个变量**不代表**不是 bridge 会话（mux 会话不带标记），此时只能问用户。
-
-## 事实来源
-
-行为以 `app/server/internal/bridge/media.go` 和 `media_upload.go` 为准；本 skill 与代码不一致时以代码为准，并报告差异。
+需要由 Bridge 托管的会话。当前版本的使用条件、文件限制和安装方式见 [Docklet Bridge Skills](https://github.com/DDGRCF/docklet/tree/main/skills)。
