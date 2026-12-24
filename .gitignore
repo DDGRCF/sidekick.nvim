@@ -16,6 +16,7 @@ tt.*
 
 # Runtime workspace state: media attachments uploaded from the phone.
 /.sidekick/
+/.docklet/attachments/
 
 # Local promo assets (trailer renders, vendored deps, generated media).
 /promo/

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Docs
+- 首页改为 Neovim 独立操作指南和 30 秒实录，展示标签切换、上下文交接与 tmux 工作区恢复。
+- 忽略 Docklet 上传的本地手机附件，避免误提交到插件仓库。
 - 保留仓库拆分前的 Android、iOS 和投屏更新记录，后续版本见 [Docklet](https://github.com/DDGRCF/docklet)。
 
 ### Features
